@@ -45,19 +45,20 @@ jobs:
       - name: Build
         if: env.RELEASE != 'true'
         run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe*
       - name: Install and test
         run: |
           powershell -NoProfile -Command "Start-Process '$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)' '/S' -Wait"
+          powershell -NoProfile -File tests/e2e/tmp-diag.ps1 # TEMP
           DESKTOP="$LOCALAPPDATA\\Prime\\prime.exe" npx playwright test --workers=1 --reporter=line desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: test-results
-      - uses: actions/upload-artifact@v4
-        with:
-          name: installer
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe*
       - uses: actions/upload-artifact@v4 # TEMP
         with:
           name: lock
