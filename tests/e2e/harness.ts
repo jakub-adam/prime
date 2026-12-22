@@ -67,6 +67,10 @@ export async function waitReady(page: Page) {
   await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(600); // let the page fade (exit + enter) finish
+  await page.waitForFunction(() => {
+    for (let e = document.querySelector('main#main h1'); e; e = e.parentElement) if (getComputedStyle(e).opacity !== '1') return false;
+    return true;
+  });
 }
 
 export const ROUTES: [string, string][] = [

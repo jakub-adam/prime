@@ -72,12 +72,12 @@ export function StatusLine({ className, rail, compact }: { className?: string; r
     <Link
       to="/settings"
       title={detail}
-      aria-label={`Sync status: ${label}. ${detail}`}
+      aria-label={`Sync status: ${label}${health ? ` Apple Health ${health}` : ''}`}
       className={cn('flex items-center gap-2 rounded-lg text-[12px] leading-tight text-muted transition-colors hover:text-ink', compact && 'h-11 px-2', className)}
     >
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} />
       <span role="status" aria-live="polite" className={cn('flex flex-col', rail && 'max-xl:sr-only')}>
-        {compact ? <span>{ok && health ? `Health ${health}` : label}</span> : <><span className="text-ink/90">{label}</span>{health ? <span>Apple Health {health}</span> : null}</>}
+        {compact ? <span>{ok && health ? `Health ${health}` : label}</span> : <><span className="text-ink/90">{label}</span>{' '}{health ? <span>Apple Health {health}</span> : null}</>}
       </span>
     </Link>
   );

@@ -10,12 +10,13 @@ const RUN_ID = 'Running_20261028T084946Z';
 test.describe('accessibility (axe, WCAG 2 AA)', () => {
   for (const theme of ['light', 'dark'] as const) {
     for (const width of [390, 1440]) {
-      test(`${theme} ${width}`, async ({ page }) => {
+      // Three parts per theme and width, so they run side by side.
+      for (const part of [0, 1, 2]) test(`${theme} ${width} part ${part + 1}`, async ({ page }) => {
         test.setTimeout(240_000);
         await page.setViewportSize({ width, height: 900 });
         await setup(page, { theme });
         const problems: string[] = [];
-        for (const [name, path] of ROUTES) {
+        for (const [name, path] of ROUTES.filter((_, i) => i % 3 === part)) {
           await page.goto(`/#${path}`);
           await waitReady(page);
           const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -46,6 +47,7 @@ test('adds a meal: saved to food.json with the v1 id format and file format', as
   await dialog.getByLabel('Calories (kcal)').fill('612');
   await dialog.getByLabel('Protein (g)').fill('41.5');
   await dialog.getByRole('button', { name: 'Add meal' }).click();
+  await page.getByRole('button', { name: /612 kcal/ }).click();
   await expect(page.getByText('Test wrap')).toBeVisible();
   await expect.poll(() => gh.read<{ meals: Meal[] }>('food.json').meals.find(m => m.items === 'Test wrap')).toBeTruthy();
   const m = gh.read<{ meals: Meal[] }>('food.json').meals.find(x => x.items === 'Test wrap')!;
@@ -78,15 +80,16 @@ test('409 conflict: the nightly task’s meal and the app’s meal both survive'
   const ids = gh.read<{ meals: Meal[] }>('food.json').meals.map(m => m.id);
   expect(ids).toContain(`${TODAY}_chat_02`);
   expect(ids.filter(i => i.startsWith(TODAY)).length).toBeGreaterThanOrEqual(5);
+  await page.getByRole('button', { name: /^19:00 Dinner/ }).click();
   await expect(page.getByText('From the nightly task')).toBeVisible();
 });
 
 test('drill-downs: week strip, workout, activity and metric pages are reachable and back works', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await setup(page);
-  await page.goto('/#/today');
+  await page.goto('/#/train');
   await waitReady(page);
-  await page.getByRole('link', { name: 'Workout: Upper A' }).first().click();
+  await page.getByRole('link', { name: /^Upper A/ }).first().click();
   await expect(page).toHaveURL(/#\/train\/session\//);
   await expect(page.getByRole('button', { name: 'Repeat' })).toBeVisible();
   await page.goto('/#/today');
@@ -127,13 +130,14 @@ test('week strip day and chart bars open that day', async ({ page }) => {
   await setup(page);
   await page.goto('/#/today');
   await waitReady(page);
-  await page.getByRole('link', { name: /^Open Wed\s*21$/ }).click();
+  await page.getByRole('link', { name: /^Wed\s*21/ }).click();
   await expect(page).toHaveURL(/#\/day\/2026-10-21$/);
   await expect(page.getByRole('heading', { name: 'Food' })).toBeVisible();
   await expect(page.getByText('Upper A').first()).toBeVisible();
   await page.goto('/#/health/metric/steps');
   await waitReady(page);
   await page.locator('.recharts-bar-rectangle').last().click();
+  await page.getByRole('button', { name: 'Open day' }).click();
   await expect(page).toHaveURL(/#\/health\/day\/\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -177,7 +181,7 @@ test('offline: last-loaded data still shows after a reload', async ({ page, cont
   await context.setOffline(true);
   await page.reload();
   await waitReady(page);
-  await expect(page.getByText('Overnight oats with yogurt and banana')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^07:10 Breakfast/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Sync status: Offline/ })).toBeVisible();
   await context.setOffline(false);
 });
@@ -258,8 +262,8 @@ test('Activity: feed filters, treadmill run without GPS, legacy workout links re
   await setup(page);
   await page.goto('/#/activity?type=walk');
   await waitReady(page);
-  await expect(page.getByRole('link', { name: /Evening Walk/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Morning Run/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Evening walk/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Morning run/i })).toHaveCount(0);
   await page.goto(`/#/activity/${TREADMILL}`);
   await waitReady(page);
   await expect(page.getByText(/No GPS for this workout \(indoor\)/)).toBeVisible();
@@ -281,10 +285,37 @@ test('Today shows the newest Shortcut export as live data', async ({ page }) => 
   await setup(page, { gh });
   await page.goto('/#/today');
   await waitReady(page);
-  await expect(page.getByRole('status').filter({ hasText: /^Live · / })).toBeVisible();
-  const activity = page.getByRole('region', { name: 'Activity' });
-  await expect(activity.getByRole('link', { name: /Steps\s*6,345/ })).toBeVisible();
-  const sleep = page.getByRole('region', { name: 'Sleep' });
-  await expect(sleep.getByText('Last night')).toBeVisible();
-  await expect(sleep.getByText('5', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /Apple Health 09:15$/ })).toBeVisible();
+  const movement = page.getByRole('region', { name: 'Movement' });
+  await expect(movement.getByRole('link', { name: /Steps\s*6,345/ })).toBeVisible();
+  // no sources in this export: iPhone and Watch are added together, and the card says so
+  await expect(movement.getByText(/iPhone \+ Watch, may be too high/)).toBeVisible();
+  const readiness = page.getByRole('region', { name: 'Readiness' });
+  await expect(readiness.getByText('Last night and this morning')).toBeVisible();
+  await expect(readiness.getByRole('link', { name: /^Sleep\s*5\s*h\s*30\s*min/ })).toBeVisible();
+});
+
+test('old readings show their date, partial days say so, and sets carry their tags', async ({ page }) => {
+  const files = fixtures();
+  const days = files['health.json'].days;
+  for (const d of Object.keys(days)) if (d > '2026-10-21') delete days[d];
+  days['2026-10-22'] = { sleepH: 7, activeKcal: 120 };
+  Object.assign(files['health.json'], { importedAt: '2026-10-21T22:30:00+02:00', shortcut: { '2026-10-22': { keys: ['activeKcal', 'sleepH'], at: '2026-10-22T07:40:00+02:00' } } });
+  const s = files['training.json'].sessions.find(x => x.id === '2026-10-21_t0')!;
+  s.exercises.push({ name: 'Push-up', kind: 'bw', sets: [{ noReps: true, toFailure: true }, { reps: 20, toFailure: true }] });
+  const gh = new MockGitHub(files);
+  await setup(page, { gh });
+  await page.goto('/#/today');
+  await waitReady(page);
+  const readiness = page.getByRole('region', { name: 'Readiness' });
+  await expect(readiness.getByText('Last data Thu 22 Oct')).toBeVisible();
+  await expect(readiness.getByText('Last night and this morning')).toHaveCount(0);
+  await page.goto('/#/health/metric/activeKcal');
+  await waitReady(page);
+  await expect(page.getByText(/1 partial day is left out of averages/)).toBeVisible();
+  await page.goto('/#/train/session/2026-10-21_t0');
+  await waitReady(page);
+  await expect(page.getByText('Reps not recorded').or(page.getByTitle('Reps not recorded'))).toBeVisible();
+  await expect(page.getByTitle('Taken to failure')).toHaveCount(2);
+  await expect(page.getByText(/1 without reps, not counted/)).toBeVisible();
 });
