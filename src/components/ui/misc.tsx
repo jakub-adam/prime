@@ -34,7 +34,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
       value={value}
       onValueChange={v => { if (v) onChange(v as T); }}
       aria-label={label}
-      className={cn('inline-flex max-w-full overflow-x-auto rounded-[10px] bg-surface-3 p-1 scrollbar-none', className)}
+      className={cn('inline-flex max-w-full overflow-x-auto overflow-y-hidden rounded-[10px] bg-surface-3 p-1 scrollbar-none', className)}
     >
       {options.map(([v, l]) => (
         <ToggleGroup.Item
@@ -42,7 +42,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
           value={v}
           className={cn(
             'rounded-[7px] px-3 font-semibold whitespace-nowrap text-muted transition-colors hover:text-ink data-[state=on]:bg-surface data-[state=on]:text-ink data-[state=on]:shadow-[0_1px_2px_rgb(0_0_0/0.12)]',
-            size === 'sm' ? 'h-8 text-[13px]' : 'h-9 text-sm',
+            size === 'sm' ? 'h-8 pointer-coarse:h-9 text-[13px]' : 'h-9 text-sm',
           )}
         >
           {l}

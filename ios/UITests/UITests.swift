@@ -130,19 +130,34 @@ final class UITests: XCTestCase {
         XCTAssertFalse(app.webViews.buttons["Retry saving now"].exists, "The edit was not sent")
     }
 
-    /// New web code arrives without a new install, opens after a trip to the background, and stays.
+    func checkWeb(_ version: String) {
+        app.webViews.links["Settings"].firstMatch.tap()
+        XCTAssert(text(version).waitForExistence(timeout: 10), "\(version) is not running")
+    }
+
+    /// New web code arrives without a new install, opens at the next start, and stays.
     func testWebUpdate() throws {
         open()
         sleep(8)
-        XCUIDevice.shared.press(.home)
-        sleep(6)
-        app.activate()
-        sleep(3)
-        for round in 1...2 {
-            if round == 2 { app.terminate(); open() }
-            app.webViews.links["Settings"].firstMatch.tap()
-            let version = text(env["NEW_WEB"]!)
-            XCTAssert(version.waitForExistence(timeout: 10), "Round \(round): the new web code is not running")
+        for _ in 1...2 {
+            app.terminate()
+            open()
+            checkWeb(env["NEW_WEB"]!)
         }
+        XCTAssert(text("Token saved on this device").waitForExistence(timeout: 10), "The update lost the token")
+    }
+
+    /// Web code that doesn't start is replaced by the last good one, and not fetched again.
+    func testBrokenWeb() throws {
+        open()
+        sleep(8)
+        app.terminate()
+        app.launch()
+        XCTAssert(tab("Today").waitForExistence(timeout: 70), "Prime did not go back to the good version")
+        checkWeb(env["NEW_WEB"]!)
+        sleep(5)
+        app.terminate()
+        open()
+        checkWeb(env["NEW_WEB"]!)
     }
 }

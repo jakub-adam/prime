@@ -1,6 +1,6 @@
-# The Windows app. Pushing a tag like v3.0.1 (the version in package.json) builds, tests and publishes it;
-# installed copies then update themselves from that release. Started by hand: build and test only.
-name: Windows app
+# Both apps. Pushing a tag like v3.0.1 (the version in package.json) builds, tests and publishes them in one release;
+# installed Windows copies then update themselves from it. Started by hand: build and test only.
+name: Apps
 
 on:
   push:
@@ -59,8 +59,11 @@ jobs:
           name: screenshots
           path: test-results
 
+  iphone:
+    uses: ./.github/workflows/ios.yml
+
   publish:
-    needs: build
+    needs: [build, iphone]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -69,6 +72,9 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: installer
+      - uses: actions/download-artifact@v5
+        with:
+          name: ipa
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -76,8 +82,16 @@ jobs:
           exe=$(ls ./*-setup.exe | xargs basename)
           jq -n --arg v "${GITHUB_REF_NAME#v}" --arg sig "$(cat "$exe.sig")" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$exe" \
             '{version: $v, pub_date: (now | todate), platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > latest.json
-          gh release create "$GITHUB_REF_NAME" "$exe" latest.json --title "Prime ${GITHUB_REF_NAME#v}" \
-            --notes "Prime for Windows. Download the file that ends in -setup.exe and open it. Installed copies update themselves. More: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/WINDOWS.md"
+          # The list SideStore and AltStore read (docs/IPHONE.md). It has to say that the app asks for no permissions.
+          ipa="Prime_${GITHUB_REF_NAME#v}.ipa"; mv Prime.ipa "$ipa"
+          jq -n --arg v "${GITHUB_REF_NAME#v}" --arg build "$GITHUB_RUN_NUMBER" --argjson size "$(stat -c %s "$ipa")" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$ipa" \
+            '{name: "Prime", apps: [{name: "Prime", bundleIdentifier: "com.jakubadam.prime", developerName: "Jakub Adam", localizedDescription: "Food, training, body and activity in one place.",
+              iconURL: "https://prime.jakubadam.com/icon-512.png", tintColor: "#2f5bff", appPermissions: {entitlements: [], privacy: {}},
+              versions: [{version: $v, buildVersion: $build, date: (now | todate), size: $size, downloadURL: $url, minOSVersion: "16.0"}]}]}' > iphone.json
+          gh release create "$GITHUB_REF_NAME" "$exe" latest.json "$ipa" iphone.json --title "Prime ${GITHUB_REF_NAME#v}" \
+            --notes "Windows: download the file that ends in -setup.exe and open it. Installed copies update themselves. [Guide](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/WINDOWS.md)
+
+          iPhone: the .ipa file. [Guide](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/IPHONE.md)"
 
   # Installs the release before this one and waits until it has become this one.
   update:

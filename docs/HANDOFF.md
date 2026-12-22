@@ -2,6 +2,23 @@
 
 State as of 22 Dec 2026. Rules for working on it are in [CLAUDE.md](../CLAUDE.md).
 
+## Stage 4: iPhone app
+
+| Area | Files |
+|---|---|
+| Files, Keychain, theme, text size, haptics, share sheet, swipe back | `ios/App/App/Prime.swift` |
+| The web side of it, and web updates without a new install | `src/app/ios.ts` |
+| Storage of both apps: read into memory before `engine.load()`, written through | `src/app/native.ts` |
+| The files an installed app updates from: `prime.jakubadam.com/ios/latest.json` and a zip | `scripts/ios-web.mjs`, run by `deploy.yml` |
+| Build and simulator tests; the release | `.github/workflows/ios.yml`, called by `windows.yml` |
+| The tests, and the stand-in for GitHub | `ios/UITests/UITests.swift`, `tests/ios/server.mjs` |
+
+- Everything for the iPhone sits behind `__IOS__`, and what both apps share behind `__APP__`. The website bundle has none of it.
+- **Installed apps keep their old Swift code and get new web code.** So a new call to Swift has to cope with an app that doesn't know it yet, and existing methods have to stay.
+- The updater plugin (`@capgo/capacitor-updater`) reports to its maker by default. The empty URLs in `capacitor.config.json` turn that off, and the simulator test fails if it calls anyone.
+- Apple Health would go into `Prime.swift`, once there is a paid developer account.
+- `npx cap` needs Node 24, and `npx cap sync` needs a Mac or Windows developer mode (it makes links). GitHub runs it for every build.
+
 ## Stage 3: Windows app
 
 | Area | Files |
@@ -10,7 +27,7 @@ State as of 22 Dec 2026. Rules for working on it are in [CLAUDE.md](../CLAUDE.md
 | The web side of it: storage read into memory before `engine.load()`, refresh on focus and every 15 minutes, update message | `src/app/desktop.ts` |
 | The switch between the two builds: `__DESKTOP__`, true in `vite build --mode desktop` | `vite.config.ts` |
 | Today fills the window height, so all three graphs show at once | `useFit()` in `src/features/today/TodayPage.tsx` |
-| Build, test of the installed app, release | `.github/workflows/windows.yml`, `tests/e2e/desktop.spec.ts` |
+| Build, test of the installed app, release of both apps | `.github/workflows/windows.yml`, `tests/e2e/desktop.spec.ts` |
 
 - Everything for Windows sits behind `__DESKTOP__`, so the website bundle has none of it.
 - The app is not signed with a paid certificate. Smart App Control blocks it when that is on; see `docs/WINDOWS.md`.

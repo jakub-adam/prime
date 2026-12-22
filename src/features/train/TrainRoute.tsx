@@ -191,7 +191,7 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
                   <div className="flex items-center gap-3 px-3 pt-3 sm:px-4">
                     <ExerciseIcon name={ex.name} kind={ex.kind} size={44} />
                     <div className="min-w-0 flex-1">
-                      <Link to={`/train/exercise/${encodeURIComponent(ex.name)}`} className="block truncate font-semibold text-lane-ink hover:underline">{ex.name}</Link>
+                      <Link to={`/train/exercise/${encodeURIComponent(ex.name)}`} className="relative -my-3 block truncate py-3 font-semibold text-lane-ink hover:underline">{ex.name}</Link>
                       <div className="truncate text-[12px] text-muted">{MUSCLE_LABEL[info.muscle]} · {KIND_LABEL[ex.kind]}</div>
                     </div>
                     {isPr ? <Badge tone="track"><Trophy aria-hidden className="size-3" /> PR</Badge> : null}

@@ -68,7 +68,7 @@ function FuelCard({ date }: { date: string }) {
   const meals = mealsOn(data.food.meals, date);
   return (
     <Card>
-      <CardHeader title={<Link to={date === today ? '/food' : `/food/${date}`} className="hover:underline hover:underline-offset-4">Food</Link>} meta={`${t.n} ${t.n === 1 ? 'meal' : 'meals'}`}
+      <CardHeader title={<Link to={date === today ? '/food' : `/food/${date}`} className="tap hover:underline hover:underline-offset-4">Food</Link>} meta={`${t.n} ${t.n === 1 ? 'meal' : 'meals'}`}
         action={<Button variant="secondary" size="sm" onClick={() => setAdding(true)}><Plus /> Add meal</Button>} />
       <CardBody className="space-y-1">
         {t.n ? (
@@ -148,7 +148,7 @@ function SleepCard({ d }: { d: HealthDay | undefined }) {
   const total = parts.reduce((n, p) => n + p.h, 0);
   return (
     <Card>
-      <CardHeader title={<Link to="/health/sleep" className="flex items-center gap-2 hover:underline hover:underline-offset-4"><CategoryIcon cat="sleep" size="sm" />Sleep</Link>}
+      <CardHeader title={<Link to="/health/sleep" className="tap flex items-center gap-2 hover:underline hover:underline-offset-4"><CategoryIcon cat="sleep" size="sm" />Sleep</Link>}
         meta={d.sleepStartMin != null && d.sleepEndMin != null ? `Night before · ${clock(d.sleepStartMin)} – ${clock(d.sleepEndMin)}` : 'Night before'} />
       <CardBody>
         <div className="num text-[36px] leading-none font-semibold">{hm(d.sleepH)}</div>
@@ -201,7 +201,7 @@ function HealthSections({ date }: { date: string }) {
         <SleepCard d={d} />
         {stress ? (
           <Card>
-            <CardHeader title={<Link to="/health/metric/stress" className="flex items-center gap-2 hover:underline hover:underline-offset-4"><CategoryIcon cat="mind" size="sm" />Stress</Link>} meta="Estimate from HRV and resting heart rate" />
+            <CardHeader title={<Link to="/health/metric/stress" className="tap flex items-center gap-2 hover:underline hover:underline-offset-4"><CategoryIcon cat="mind" size="sm" />Stress</Link>} meta="Estimate from HRV and resting heart rate" />
             <CardBody>
               <div className="flex items-baseline gap-2"><span className="num text-[36px] leading-none font-semibold">{stress.score}</span><span className={cn('text-sm font-semibold', stressLevel(stress.score) === 'high' ? 'text-track-ink' : stressLevel(stress.score) === 'low' ? 'text-lane-ink' : 'text-muted')}>{STRESS_LABEL[stressLevel(stress.score)]}</span></div>
               <p className="mt-2 text-[13px] text-muted">
@@ -212,7 +212,7 @@ function HealthSections({ date }: { date: string }) {
         ) : null}
         {weigh ? (
           <Card>
-            <CardHeader title={<Link to="/health/weight" className="flex items-center gap-2 hover:underline hover:underline-offset-4"><CategoryIcon cat="body" size="sm" />Weight</Link>} meta={weigh.src} />
+            <CardHeader title={<Link to="/health/weight" className="tap flex items-center gap-2 hover:underline hover:underline-offset-4"><CategoryIcon cat="body" size="sm" />Weight</Link>} meta={weigh.src} />
             <CardBody><span className="num text-[36px] leading-none font-semibold">{fmt(weigh.kg, 1)}</span><span className="ml-1 text-muted">kg</span></CardBody>
           </Card>
         ) : null}

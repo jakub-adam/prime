@@ -185,6 +185,11 @@
   input[type='number'] { -moz-appearance: textfield; }
   input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   ::selection { background: var(--accent-soft); }
+  /* Fingers need 44 px. Small controls keep their size and get a taller area that reacts. */
+  @media (pointer: coarse) {
+    button, summary, .tap { position: relative; }
+    :is(button, summary, .tap)::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  }
 }
 
 @layer utilities {
@@ -207,10 +212,11 @@
 
 /* Leaflet (Activity map): theme the controls; dark mode dims and inverts the OpenStreetMap tiles. */
 .leaflet-container { font-family: var(--font-sans); background: var(--surface-3); }
-.leaflet-container a { color: var(--lane-ink); }
+.leaflet-container.leaflet-container a { color: var(--lane-ink); }
 .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent) !important; color: var(--muted); font-size: 11px; }
-.leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--line); }
-.leaflet-bar a:hover { background: var(--surface-2); }
+.leaflet-container.leaflet-container .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.leaflet-container.leaflet-container .leaflet-bar a:hover { background: var(--surface-2); }
+@media (pointer: coarse) { .leaflet-container.leaflet-container .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; } }
 [data-theme="dark"] .route-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.35); }
 .km-marker { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: var(--surface); color: var(--ink); border: 2px solid var(--ink); font: 700 10px/1 var(--font-sans); font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
 

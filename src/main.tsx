@@ -30,10 +30,8 @@ if (!__DESKTOP__) document.addEventListener('visibilitychange', () => { if (docu
 if (__APP__) {
   void loadSaved()
     .catch(e => toast.error(`Could not read what is saved on this device, so nothing is saved now. ${__IOS__ ? 'Close Prime in the app switcher' : 'Quit Prime in the tray'} and open it again. ${(e as Error)?.message ?? e}`, { duration: Infinity }))
-    .then(() => {
-      if (__IOS__) { startIos(); webReady(); }
-      return engine.load();
-    })
+    .then(() => (__IOS__ ? startIos() : undefined))
+    .then(() => { if (__IOS__) webReady(); return engine.load(); })
     .then(() => { followLive(); if (__DESKTOP__) startDesktop(refresh); });
 } else {
   void engine.load().then(followLive);

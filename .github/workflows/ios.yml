@@ -33,6 +33,7 @@ jobs:
       - run: |
           npm run build:ios && npx cap sync ios
           mkdir site && GITHUB_SHA=0ddba11 npx vite build --mode ios && GITHUB_SHA=0ddba11 node scripts/ios-web.mjs dist-ios later
+          echo '<p>broken</p>' > dist-ios/index.html && GITHUB_SHA=bad0bad node scripts/ios-web.mjs dist-ios broken
       - name: Build
         run: |
           version=$(node -p "require('./package.json').version")
@@ -78,6 +79,8 @@ jobs:
           t large testKept kept
           cp later/* site/
           t large testWebUpdate update
+          cp broken/* site/
+          t large testBrokenWeb broken
           echo '--- server'; cat server.log; sort requests.log | uniq -c | sort -rn | head -30
           if grep capgo requests.log; then echo 'The updater called home'; touch failed; fi
           test ! -e failed

@@ -19,7 +19,7 @@ const MUSCLES = Object.keys(MUSCLE_LABEL) as Muscle[];
 
 export function MuscleFilter({ value, onChange }: { value: Muscle | 'all'; onChange: (m: Muscle | 'all') => void }) {
   return (
-    <div role="group" aria-label="Muscle group" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 scrollbar-none">
+    <div role="group" aria-label="Muscle group" className="-mx-1 -mt-1 flex gap-1.5 overflow-x-auto p-1 scrollbar-none">
       {(['all', ...MUSCLES] as const).map(m => (
         <button key={m} type="button" aria-pressed={value === m} onClick={() => onChange(m)}
           className="h-9 shrink-0 rounded-full border border-line px-3.5 text-[13px] font-semibold text-muted transition-colors hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg">

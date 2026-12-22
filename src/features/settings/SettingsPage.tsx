@@ -78,7 +78,7 @@ function ConnectionSection() {
       action={<Badge tone={status.tone}>{status.label}</Badge>}>
       {connected ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface-2 px-4 py-3 text-sm">
-          <span className="flex items-center gap-2"><FolderGit2 aria-hidden className="size-4" /> <a className="font-semibold text-lane-ink hover:underline" href={`https://github.com/${cfg.owner}/${cfg.repo}`} target="_blank" rel="noopener noreferrer">{cfg.owner}/{cfg.repo}<ExternalLink aria-hidden className="ml-1 inline size-3.5" /></a></span>
+          <span className="flex items-center gap-2"><FolderGit2 aria-hidden className="size-4" /> <a className="tap font-semibold text-lane-ink hover:underline" href={`https://github.com/${cfg.owner}/${cfg.repo}`} target="_blank" rel="noopener noreferrer">{cfg.owner}/{cfg.repo}<ExternalLink aria-hidden className="ml-1 inline size-3.5" /></a></span>
           <span className="flex items-center gap-2"><KeyRound aria-hidden className="size-4" /> Token saved on this device</span>
           {snap.sync.msg && snap.sync.kind !== 'synced' ? <span className="text-muted">{snap.sync.msg}</span> : null}
         </div>

@@ -6,6 +6,8 @@
   "plugins": {
     "CapacitorUpdater": {
       "autoUpdate": false,
+      "builtinMinimum": false,
+      "appReadyTimeout": 30000,
       "updateUrl": "",
       "statsUrl": "",
       "channelUrl": "",

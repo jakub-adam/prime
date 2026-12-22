@@ -82,7 +82,7 @@ function TopBar() {
   return (
     <div className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur-xl pt-safe md:hidden">
       <div className="flex h-13 items-center justify-between gap-2 pr-1 pl-4">
-        <Link to="/today" className="flex items-center gap-2" aria-label="Prime home">
+        <Link to="/today" className="flex h-11 items-center gap-2" aria-label="Prime home">
           <BrandMark className="size-6" />
           <span className="text-[17px] font-semibold tracking-tight">Prime</span>
         </Link>
