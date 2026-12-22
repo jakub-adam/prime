@@ -7,16 +7,21 @@ import { doubledKeys, mergeLive, partialDays, savedAt, settledDays } from '@/cor
 import { sampleData, sampleDetails, sampleLive } from '@/core/sample';
 import { KEYS, browserKV, readJSON, writeJSON } from '@/core/storage';
 import { SyncEngine } from '@/core/sync';
-import { desktopKV, setWindowTheme } from './desktop';
+import { setWindowTheme } from './desktop';
+import { haptic, setPhoneTheme } from './ios';
+import { appKV } from './native';
 
-const kv = __DESKTOP__ ? desktopKV : browserKV();
+const kv = __APP__ ? appKV : browserKV();
 
 export const engine = new SyncEngine({
   kv,
   sample: () => sampleData(),
   sampleDetails: () => sampleDetails(),
   sampleLive: () => sampleLive(),
-  toast: (msg, kind) => (kind === 'error' ? toast.error(msg, { id: 'sync-error' }) : toast.success(msg)),
+  toast: (msg, kind) => {
+    if (__IOS__) haptic(kind === 'error' ? 'error' : 'success');
+    if (kind === 'error') toast.error(msg, { id: 'sync-error' }); else toast.success(msg);
+  },
 });
 
 export function useSnapshot() {
@@ -106,6 +111,7 @@ export function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#09090b' : '#fafafa');
   if (__DESKTOP__) setWindowTheme(theme);
+  if (__IOS__) setPhoneTheme(theme);
 }
 darkQuery?.addEventListener('change', () => { if (theme === 'system') applyTheme(); themeListeners.forEach(fn => fn()); });
 export const themes = {

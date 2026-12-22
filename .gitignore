@@ -7,5 +7,7 @@ tests/screenshots/out
 *.local
 .DS_Store
 dist-desktop
+dist-ios
 src-tauri/target
 src-tauri/gen
+ios/UITests/UITests.xcodeproj

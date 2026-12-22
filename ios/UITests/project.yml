@@ -1,0 +1,21 @@
+# A separate little project, so the app's own stays as Capacitor made it. Built with XcodeGen in .github/workflows/ios.yml.
+name: UITests
+options:
+  bundleIdPrefix: com.jakubadam
+targets:
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [UITests.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  UITests:
+    build:
+      targets:
+        UITests: [test]
+    test:
+      targets: [UITests]

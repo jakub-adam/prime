@@ -106,6 +106,7 @@ function TabBar() {
             <NavLink
               key={to}
               to={to}
+              replace={__IOS__} // tabs are places, not steps: swiping back stays within one
               aria-current={active ? 'page' : undefined}
               className={cn('flex h-[58px] flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted transition-colors', active && 'text-ink')}
             >

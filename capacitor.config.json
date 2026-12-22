@@ -1,0 +1,15 @@
+{
+  "appId": "com.jakubadam.prime",
+  "appName": "Prime",
+  "webDir": "dist-ios",
+  "loggingBehavior": "none",
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "updateUrl": "",
+      "statsUrl": "",
+      "channelUrl": "",
+      "keepUrlPathAfterReload": true
+    }
+  }
+}

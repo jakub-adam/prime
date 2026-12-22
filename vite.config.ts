@@ -11,19 +11,23 @@ function gitSha() {
   try { return execSync('git rev-parse --short HEAD').toString().trim(); } catch { return 'dev'; }
 }
 
+const APPS = ['desktop', 'ios'];
+
 export default defineConfig(({ mode }) => ({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_COMMIT__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? gitSha()),
     __DESKTOP__: mode === 'desktop',
+    __IOS__: mode === 'ios',
+    __APP__: APPS.includes(mode),
   },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      disable: mode === 'desktop', // the Windows app has its files on disk
+      disable: APPS.includes(mode), // the apps have their files on the device
       registerType: 'autoUpdate',
       injectRegister: false,
       includeAssets: ['icon.svg', 'icon-180.png', 'CNAME'],
@@ -53,7 +57,7 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
-  build: { outDir: mode === 'desktop' ? 'dist-desktop' : 'dist', target: 'es2022', chunkSizeWarningLimit: 900 },
+  build: { outDir: APPS.includes(mode) ? `dist-${mode}` : 'dist', target: 'es2022', chunkSizeWarningLimit: 900 },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',

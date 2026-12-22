@@ -216,9 +216,11 @@
 
 /* The Windows app behaves like a program: no text cursor or selection outside fields, nothing drags away. */
 [data-desktop] { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-[data-desktop] body { cursor: default; user-select: none; }
+[data-desktop] body { cursor: default; }
+/* Installed apps: only fields can be selected, and holding a link opens no browser menu. */
+:is([data-desktop], [data-ios]) body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-desktop] button { cursor: default; }
-[data-desktop] :is(input, textarea) { user-select: text; }
+:is([data-desktop], [data-ios]) :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 [data-desktop] :is(a, img) { -webkit-user-drag: none; }
 
 @media (prefers-reduced-motion: reduce) {

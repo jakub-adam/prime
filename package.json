@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "build:desktop": "tsc -p . && vite build --mode desktop",
+    "build:ios": "tsc -p . && vite build --mode ios",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
     "test": "vitest run",
@@ -16,6 +17,9 @@
     "lighthouse": "node tests/lighthouse.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capgo/capacitor-updater": "^9.1.7",
     "@fontsource-variable/geist": "^5.3.0",
     "@tauri-apps/api": "^2.13.0",
     "class-variance-authority": "^0.7.1",
@@ -37,6 +41,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@capacitor/cli": "^9.2.0",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.13.1",

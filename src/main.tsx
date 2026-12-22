@@ -6,7 +6,9 @@ import { RouterProvider } from 'react-router';
 import { toast } from 'sonner';
 import { applyTheme, engine, followLive } from './app/store';
 import { router } from './app/router';
-import { loadDesktop, startDesktop } from './app/desktop';
+import { startDesktop } from './app/desktop';
+import { startIos, webReady } from './app/ios';
+import { loadSaved } from './app/native';
 import { registerSW } from 'virtual:pwa-register';
 
 /* v1 links and the home-screen start_url use '#today'; the router uses '#/today'. */
@@ -20,22 +22,26 @@ window.addEventListener('hashchange', upgradeLegacyHash);
 applyTheme();
 window.addEventListener('online', () => engine.retryPending());
 const refresh = () => {
-  if (__DESKTOP__) engine.retryPending();
+  if (__APP__) engine.retryPending();
   engine.onVisible();
   followLive();
 };
-if (__DESKTOP__) {
-  void loadDesktop()
-    .catch(e => toast.error(`Could not read what is saved on this PC, so nothing is saved now. Quit Prime in the tray and open it again. ${e}`, { duration: Infinity }))
-    .then(() => engine.load()).then(() => { followLive(); startDesktop(refresh); });
+if (!__DESKTOP__) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+if (__APP__) {
+  void loadSaved()
+    .catch(e => toast.error(`Could not read what is saved on this device, so nothing is saved now. ${__IOS__ ? 'Close Prime in the app switcher' : 'Quit Prime in the tray'} and open it again. ${(e as Error)?.message ?? e}`, { duration: Infinity }))
+    .then(() => {
+      if (__IOS__) { startIos(); webReady(); }
+      return engine.load();
+    })
+    .then(() => { followLive(); if (__DESKTOP__) startDesktop(refresh); });
 } else {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   void engine.load().then(followLive);
 }
 
 /* A home-screen app resumed from the background never navigates, so the browser never re-checks sw.js.
    Check for a new version whenever the app comes back to the foreground, and hourly; autoUpdate then reloads. */
-if (import.meta.env.PROD && !__DESKTOP__) {
+if (import.meta.env.PROD && !__APP__) {
   registerSW({
     immediate: true,
     onRegisteredSW(_url, reg) {

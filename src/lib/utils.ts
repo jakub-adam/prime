@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { shareFile } from '@/app/ios';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -16,6 +17,7 @@ export function signed(n: number, dp = 1) {
 }
 
 export function download(name: string, text: string, type: string) {
+  if (__IOS__) { void shareFile(name, text); return; }
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;

@@ -74,7 +74,7 @@ function ConnectionSection() {
   };
 
   return (
-    <Section id="connection" title="GitHub connection" meta={`Your data lives in a private GitHub repo. The token stays in ${__DESKTOP__ ? 'Windows Credential Manager' : 'this browser'}.`}
+    <Section id="connection" title="GitHub connection" meta={`Your data lives in a private GitHub repo. The token stays in ${__DESKTOP__ ? 'Windows Credential Manager' : __IOS__ ? 'the iPhone Keychain' : 'this browser'}.`}
       action={<Badge tone={status.tone}>{status.label}</Badge>}>
       {connected ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface-2 px-4 py-3 text-sm">
@@ -292,7 +292,7 @@ function DataSection() {
       {pending && snap.mode === 'github' ? <Button className="mt-3" variant="secondary" size="sm" onClick={() => engine.retryPending()}><RefreshCw /> Retry saving now</Button> : null}
       <div className="mt-5">
         <div className="mb-2 text-[13px] font-semibold text-muted">Backup</div>
-        <Button variant="secondary" onClick={() => download(`prime-backup-${todayStr()}.json`, JSON.stringify(data, null, 1), 'application/json')}><FileJson /> Download JSON backup</Button>
+        <Button variant="secondary" onClick={() => download(`prime-backup-${todayStr()}.json`, JSON.stringify(data, null, 1), 'application/json')}><FileJson /> {__IOS__ ? 'Share' : 'Download'} JSON backup</Button>
       </div>
       <div className="mt-5">
         <div className="mb-2 text-[13px] font-semibold text-muted">CSV export</div>
@@ -345,7 +345,7 @@ export function SettingsPage() {
           <div className="space-y-4 lg:space-y-5"><ActivitySection /><HealthSection /><DataSection /><AboutSection /></div>
         </div>
       </div>
-      {__DESKTOP__ ? null : <p className="mt-6 flex items-center gap-1.5 text-[13px] text-muted"><Download aria-hidden className="size-3.5" /> Install: in Safari, Share → Add to Home Screen.</p>}
+      {__APP__ ? null : <p className="mt-6 flex items-center gap-1.5 text-[13px] text-muted"><Download aria-hidden className="size-3.5" /> Install: in Safari, Share → Add to Home Screen.</p>}
     </div>
   );
 }

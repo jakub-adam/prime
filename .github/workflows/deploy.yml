@@ -26,6 +26,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run build:ios && node scripts/ios-web.mjs # new web code for the installed iPhone app
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'
         with:
