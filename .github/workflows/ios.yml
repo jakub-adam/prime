@@ -36,31 +36,30 @@ jobs:
           xcodebuild "${args[@]}" -derivedDataPath out/sim -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build
           mkdir Payload && cp -R out/device/Build/Products/Release-iphoneos/App.app Payload/ && zip -qry Prime.ipa Payload
           ls -la Prime.ipa; plutil -p Payload/App.app/Info.plist | grep -E 'Version|Identifier"|MinimumOS'
-          which xcodegen || brew install -q xcodegen
-          cd ios/UITests && xcodegen -q && xcodebuild -project UITests.xcodeproj -scheme UITests -derivedDataPath ../../out/ui -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -quiet build-for-testing
       - uses: actions/upload-artifact@v4
         with:
           name: ipa
           path: Prime.ipa
-      - run: tar -cf tests.tar out/sim/Build/Products/Release-iphonesimulator/App.app out/ui/Build/Products site later broken
+      - run: tar -cf tests.tar out/sim/Build/Products/Release-iphonesimulator/App.app site later broken
       - uses: actions/upload-artifact@v4
         with:
           name: simulator-tests
           path: tests.tar
           retention-days: 1
 
+  # On macOS 26, because simulators overload the Xcode 27 Macs: github.com/actions/runner-images/issues/15553
   test:
     needs: build
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           - { size: small, device: com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation }
-          - { size: large, device: iPhone 18 Pro Max }
+          - { size: large, device: iPhone 17 Pro Max }
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIZE: ${{ matrix.size }}
     steps:
       - uses: actions/checkout@v5
@@ -72,11 +71,15 @@ jobs:
         with:
           name: simulator-tests
       - run: tar -xf tests.tar && npm ci
+      - name: Build the tests
+        run: |
+          which xcodegen || brew install -q xcodegen
+          cd ios/UITests && xcodegen -q && xcodebuild -project UITests.xcodeproj -scheme UITests -derivedDataPath ../../out/ui -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -quiet build-for-testing
       - name: Start the iPhone
         run: |
           # A fresh Mac sometimes needs a while before the simulator system accepts devices
           for _ in $(seq 24); do
-            rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
+            rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("26.5")))][0].identifier')
             id=$(xcrun simctl create phone '${{ matrix.device }}' "$rt") && break; sleep 5
           done
           [ -n "$id" ] || { xcrun simctl list runtimes; exit 1; }
