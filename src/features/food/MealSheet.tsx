@@ -38,7 +38,7 @@ export function MealSheet({ open, onOpenChange, date, meal }: { open: boolean; o
       setF({ meal: guessMeal(), time: date === today ? nowHM() : '', items: '', kcal: '', protein: '', date, ...emptyNutrients() });
       setMore(false);
     }
-  }, [open, meal, date, today]);
+  }, [open, meal?.id, date, today]); // not on [meal]: a refresh in the background must not reset what is being typed
   const recent = meal ? [] : recentMeals(data.food.meals);
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }));
 

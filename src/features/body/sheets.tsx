@@ -17,7 +17,7 @@ export function WeighinSheet({ open, onOpenChange, weighin }: { open: boolean; o
     if (!open) return;
     setDate(weighin?.date ?? today);
     setKg(weighin ? String(weighin.kg) : '');
-  }, [open, weighin, today]);
+  }, [open, weighin?.id, today]); // by id: a refresh must not reset what is being typed
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const v = num(kg);
@@ -55,7 +55,7 @@ export function MeasurementSheet({ open, onOpenChange, measurement }: { open: bo
     if (!open) return;
     setDate(measurement?.date ?? today);
     setVals(Object.fromEntries(MEASURES.map(([k]) => [k, measurement?.[k] != null ? String(measurement[k]) : ''])));
-  }, [open, measurement, today]);
+  }, [open, measurement?.id, today]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const rec: Measurement = { ...(measurement ?? {}), id: measurement ? measurement.id : `${date}_${uid()}`, date };

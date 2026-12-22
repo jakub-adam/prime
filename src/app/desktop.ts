@@ -7,8 +7,11 @@ import { KEYS, type KV } from '@/core/storage';
 
 const values = new Map<string, string>();
 let saving: Promise<unknown> = Promise.resolve();
+/** Nothing is written until everything was read, so unsaved edits on disk are never replaced by an empty start. */
+let loaded = false;
 
 function save(key: string, value: string | null) {
+  if (!loaded) return;
   // One after the other, so an older value never lands on top of a newer one.
   saving = saving.then(() => invoke('save', { key, value })).catch(e => toast.error(`Could not save on this PC: ${e}`, { id: 'save-error' }));
 }
@@ -31,6 +34,7 @@ export const desktopKV: KV = {
 /** Everything saved on this PC, read into memory. Has to finish before engine.load(). */
 export async function loadDesktop() {
   for (const [k, v] of Object.entries(await invoke<Record<string, string>>('load'))) values.set(k, v);
+  loaded = true;
 }
 
 export const setWindowTheme = (theme: string) => void invoke('set_theme', { theme }).catch(() => {});

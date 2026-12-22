@@ -142,6 +142,24 @@ describe('SyncEngine', () => {
     expect(cache.pending.food).toHaveLength(1);
   });
 
+  it('a refresh that started before an edit does not bring the old value back', async () => {
+    let meanwhile: (() => Promise<void>) | undefined;
+    const e: SyncEngine = new SyncEngine({ kv, sample: defaults, fetch: async (url, init) => {
+      const r = await gh.fetch(url, init);
+      if (meanwhile && String(url).includes('food.json')) { const run = meanwhile; meanwhile = undefined; await run(); }
+      return r;
+    } });
+    kv.setItem(KEYS.gh, JSON.stringify(cfg()));
+    await e.load();
+    // the file is read, then an edit is made and saved, and only then the read arrives
+    meanwhile = async () => { e.commit('food', [{ t: 'upsert', c: 'meals', r: meal('2026-10-24_01', 900) }]); await e.idle(); };
+    await e.load();
+    expect(e.getSnapshot().data.food.meals[0]!.kcal).toBe(900);
+    expect(JSON.parse(kv.getItem(KEYS.cache)!).data.food.meals[0].kcal).toBe(900);
+    e.commit('food', [{ t: 'upsert', c: 'meals', r: meal('2026-10-25_n') }]);
+    await e.idle();
+    expect(gh.log.filter(l => l.status === 409)).toEqual([]);
+  });
   it('keeps edits offline and saves them when back online', async () => {
     kv.setItem(KEYS.gh, JSON.stringify(cfg()));
     const e = engine();

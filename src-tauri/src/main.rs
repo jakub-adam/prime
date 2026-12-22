@@ -4,7 +4,7 @@
 use std::{
     collections::HashMap,
     fs,
-    io::Write,
+    io::{ErrorKind, Write},
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -49,8 +49,17 @@ fn path(app: &AppHandle, key: &str) -> Res<PathBuf> {
     Ok(dir.join(key))
 }
 
-fn read(app: &AppHandle, key: &str) -> Option<String> {
-    fs::read_to_string(path(app, key).ok()?).ok()
+/// Only a missing file is "nothing saved"; anything else that goes wrong is an error.
+fn read(app: &AppHandle, key: &str) -> Res<Option<String>> {
+    match fs::read_to_string(path(app, key)?) {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(text(e)),
+    }
+}
+
+fn has(app: &AppHandle, key: &str) -> bool {
+    matches!(read(app, key), Ok(Some(_)))
 }
 
 /// Writes beside the old file and then swaps them, so a crash never leaves half a file.
@@ -68,8 +77,12 @@ fn write(app: &AppHandle, key: &str, value: Option<&str>) -> Res<()> {
 
 #[tauri::command]
 fn load(app: AppHandle) -> Res<HashMap<String, String>> {
-    let mut all: HashMap<String, String> =
-        KEYS.iter().filter_map(|k| Some((k.to_string(), read(&app, k)?))).collect();
+    let mut all = HashMap::new();
+    for key in KEYS {
+        if let Some(v) = read(&app, key)? {
+            all.insert(key.to_string(), v);
+        }
+    }
     match token()?.get_password() {
         Ok(v) => drop(all.insert(TOKEN.into(), v)),
         Err(KeyError::NoEntry) => {}
@@ -153,7 +166,7 @@ fn open_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
 
 #[tauri::command]
 fn startup(app: AppHandle) -> Res<(bool, bool)> {
-    Ok((app.autolaunch().is_enabled().map_err(text)?, read(&app, START_HIDDEN).is_some()))
+    Ok((app.autolaunch().is_enabled().map_err(text)?, has(&app, START_HIDDEN)))
 }
 
 #[tauri::command]
@@ -193,24 +206,27 @@ enum After {
     Quit,
 }
 
-/// Does nothing without a downloaded update. With one, the installer takes over and this process ends.
-fn install(app: &AppHandle, after: After) -> Res<()> {
+/// Does nothing without a downloaded update. With one, this process ends and the installer takes over.
+/// The note for the next start names this version, so it only counts if the update really happened.
+fn install(app: &AppHandle, after: After) {
     let Some((update, bytes)) = app.state::<Ready>().0.lock().unwrap().take() else {
-        return Ok(());
+        return;
     };
     let _ = app.save_window_state(window_flags());
     let restart = !matches!(after, After::Quit);
     if restart {
-        write(app, AFTER_UPDATE, Some(if matches!(after, After::Hide) { "hide" } else { "show" }))?;
+        let how = if matches!(after, After::Hide) { "hide" } else { "show" };
+        let _ = write(app, AFTER_UPDATE, Some(&format!("{how} {}", app.package_info().version)));
     }
-    let result = update.restart_after_install(restart).install(bytes).map_err(text);
-    let _ = write(app, AFTER_UPDATE, None); // only reached when the installer did not start
-    result
+    // Only comes back if the installer could not start. The tray icon is gone by then, so start over.
+    if update.restart_after_install(restart).install(bytes).is_err() && restart {
+        app.restart();
+    }
 }
 
 #[tauri::command]
-fn install_update(app: AppHandle) -> Res<()> {
-    install(&app, After::Show)
+fn install_update(app: AppHandle) {
+    install(&app, After::Show);
 }
 
 fn main() {
@@ -232,12 +248,13 @@ fn main() {
         .setup(|app| {
             let app = app.handle();
             // On by default, but only once: turning it off in Settings has to last.
-            if read(app, STARTUP_SET).is_none() && app.autolaunch().enable().is_ok() {
+            if !has(app, STARTUP_SET) && app.autolaunch().enable().is_ok() {
                 write(app, STARTUP_SET, Some("1"))?;
             }
-            let hidden = match read(app, AFTER_UPDATE).as_deref() {
-                Some(after) => after == "hide",
-                None => std::env::args().any(|a| a == "--autostart") && read(app, START_HIDDEN).is_some(),
+            let note = read(app, AFTER_UPDATE).ok().flatten();
+            let hidden = match note.as_deref().and_then(|n| n.split_once(' ')) {
+                Some((how, from)) if from != app.package_info().version.to_string() => how == "hide",
+                _ => std::env::args().any(|a| a == "--autostart") && has(app, START_HIDDEN),
             };
             write(app, AFTER_UPDATE, None)?;
 
@@ -251,7 +268,7 @@ fn main() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show(app),
                     "quit" => {
-                        let _ = install(app, After::Quit);
+                        install(app, After::Quit);
                         app.exit(0);
                     }
                     _ => {}
@@ -272,7 +289,7 @@ fn main() {
                 let _ = window.hide();
                 let app = window.app_handle();
                 let _ = app.save_window_state(window_flags());
-                let _ = install(app, After::Hide);
+                install(app, After::Hide);
             }
         })
         .run(tauri::generate_context!())

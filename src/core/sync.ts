@@ -52,6 +52,10 @@ export class SyncEngine {
   private listeners = new Set<() => void>();
   private flushing: Partial<Record<FileName, boolean | 'again'>> = {};
   private inflight = new Set<Promise<void>>();
+  /** goes up with every edit and every save, so a load can tell that what it fetched is already old */
+  private edits = 0;
+  /** the newest load; an older one that is still running drops its result */
+  private loads = 0;
   private kv: KV;
   private sample: () => DataFiles;
   private fetchImpl: FetchLike | undefined;
@@ -108,6 +112,7 @@ export class SyncEngine {
 
   /* ---- loading ---- */
   async load() {
+    const mine = ++this.loads;
     if (!this.connected()) {
       this.details = new Map(Object.entries(this.sampleDetails()));
       this.set({ mode: 'sample', data: this.sample(), loading: false, sha: {}, pending: {}, sync: { kind: 'idle', msg: '' }, cachedAt: null, live: this.sampleLive() });
@@ -134,11 +139,16 @@ export class SyncEngine {
     try {
       const client = this.client();
       await client.repoInfo();
-      const results = await Promise.all(FILES.map(f => client.getFile(f)));
+      let results, edits;
+      do {
+        edits = this.edits;
+        results = await Promise.all(FILES.map(f => client.getFile(f)));
+        if (mine !== this.loads) return;
+      } while (edits !== this.edits);
       const data = { ...this.state.data } as Record<FileName, unknown>;
       const sha: Shas = { ...this.state.sha };
       FILES.forEach((f, i) => {
-        const r = results[i]!;
+        const r = results![i]!;
         data[f] = applyOps(r.data as Record<string, unknown>, this.state.pending[f] || []);
         sha[f] = r.sha;
       });
@@ -147,6 +157,7 @@ export class SyncEngine {
       this.setSync('synced', 'Synced');
       for (const f of FILES) if ((this.state.pending[f] || []).length) void this.flush(f);
     } catch (e) {
+      if (mine !== this.loads) return;
       this.set({ loading: false });
       this.fail(e);
     }
@@ -176,6 +187,7 @@ export class SyncEngine {
             sha: { ...this.state.sha, [file]: res.content.sha },
             pending: { ...this.state.pending, [file]: this.state.pending[file]!.slice(n) },
           });
+          this.edits++;
           tries = 0;
         } catch (e) {
           if (e instanceof GhError && (e.status === 409 || e.status === 422)) {
@@ -206,6 +218,7 @@ export class SyncEngine {
   commit(file: FileName, ops: Op[], message?: string) {
     this.setData(file, applyOps(clone(this.state.data[file]) as Record<string, unknown>, ops) as DataFiles[FileName]);
     if (this.state.mode === 'github') {
+      this.edits++;
       this.set({ pending: { ...this.state.pending, [file]: (this.state.pending[file] || []).concat(ops) } });
       this.persistCache();
       void this.flush(file);

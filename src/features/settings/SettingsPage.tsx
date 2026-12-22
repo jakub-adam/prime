@@ -224,7 +224,7 @@ function ActivitySection() {
   const data = useData();
   const g = useGoals();
   const [f, setF] = useState({ maxHr: '', easy: '', privacy: '' });
-  useEffect(() => { setF({ maxHr: String(g.maxHr), easy: fmtDur(g.easyPaceSec), privacy: String(g.routePrivacyM) }); }, [g]);
+  useEffect(() => { setF({ maxHr: String(g.maxHr), easy: fmtDur(g.easyPaceSec), privacy: String(g.routePrivacyM) }); }, [g.maxHr, g.easyPaceSec, g.routePrivacyM]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }));
   const save = (next: Record<string, unknown>) => {
     const ops: Op[] = Object.entries(next).filter(([k, v]) => JSON.stringify(data.settings[k]) !== JSON.stringify(v)).map(([k, v]) => ({ t: 'set', k, v }));

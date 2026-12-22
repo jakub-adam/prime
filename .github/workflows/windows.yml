@@ -1,5 +1,5 @@
-# The Windows app. A tag like v3.0.1 (same version as package.json) builds, tests and publishes it;
-# installed copies then update themselves from that release. By hand: build and test only.
+# The Windows app. Pushing a tag like v3.0.1 (the version in package.json) builds, tests and publishes it;
+# installed copies then update themselves from that release. Started by hand: build and test only.
 name: Windows app
 
 on:
@@ -9,17 +9,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
-  windows:
+  build:
     runs-on: windows-latest
     timeout-minutes: 40
-    env:
-      RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -29,47 +31,75 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - run: npm ci
       - name: Check the tag
         if: env.RELEASE == 'true'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - name: Icons (TEMP)
-        run: |
-          npx tauri icon public/icon.svg -o src-tauri/icons
-          ls src-tauri/icons
-      - name: Build
+      - name: Build and sign
+        if: env.RELEASE == 'true'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: |
-          if [ "$RELEASE" = true ]; then npx tauri build
-          else npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'; fi
-      - uses: actions/upload-artifact@v4 # TEMP
-        if: always()
-        with:
-          name: source
-          path: |
-            src-tauri/Cargo.lock
-            src-tauri/icons/*.png
-            src-tauri/icons/icon.ico
+        run: npx tauri build
+      - name: Build
+        if: env.RELEASE != 'true'
+        run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: Install and test
         run: |
-          installer=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
-          powershell -NoProfile -Command "Start-Process '$installer' '/S' -Wait"
-          DESKTOP="$LOCALAPPDATA\\Prime\\prime.exe" npx playwright test --project=desktop --workers=1 --reporter=line
+          powershell -NoProfile -Command "Start-Process '$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)' '/S' -Wait"
+          DESKTOP="$LOCALAPPDATA\\Prime\\prime.exe" npx playwright test --workers=1 --reporter=line desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: test-results
-      - name: Publish
-        if: env.RELEASE == 'true'
-        env:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe*
+      - uses: actions/upload-artifact@v4 # TEMP
+        with:
+          name: lock
+          path: src-tauri/Cargo.lock
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: installer
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          exe=$(ls ./*-setup.exe | xargs basename)
+          jq -n --arg v "${GITHUB_REF_NAME#v}" --arg sig "$(cat "$exe.sig")" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$exe" \
+            '{version: $v, pub_date: (now | todate), platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > latest.json
+          gh release create "$GITHUB_REF_NAME" "$exe" latest.json --title "Prime ${GITHUB_REF_NAME#v}" \
+            --notes "Prime for Windows. Download the file that ends in -setup.exe and open it. Installed copies update themselves. More: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/WINDOWS.md"
+
+  # Installs the release before this one and waits until it has become this one.
+  update:
+    needs: publish
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd src-tauri/target/release/bundle/nsis
-          node -e "
-            const fs = require('fs'), v = process.env.GITHUB_REF_NAME, exe = fs.readdirSync('.').find(f => f.endsWith('-setup.exe'));
-            fs.writeFileSync('latest.json', JSON.stringify({ version: v.slice(1), pub_date: new Date().toISOString(), platforms: { 'windows-x86_64': {
-              signature: fs.readFileSync(exe + '.sig', 'utf8'), url: 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/' + v + '/' + exe } } }, null, 1));"
-          gh release create "$GITHUB_REF_NAME" ./*-setup.exe latest.json --title "Prime ${GITHUB_REF_NAME#v}" --notes "Prime for Windows. Open the -setup.exe file to install it. Installed copies update themselves."
+          before=$(gh release list --json tagName -q '.[1].tagName')
+          if [ -z "$before" ]; then echo "First release: nothing to update from."; exit 0; fi
+          gh release download "$before" -p '*-setup.exe' -D old
+          powershell -NoProfile -Command "Start-Process '$(ls old/*-setup.exe)' '/S' -Wait"
+          DESKTOP="$LOCALAPPDATA\\Prime\\prime.exe" UPDATE_TO="${GITHUB_REF_NAME#v}" npx playwright test --workers=1 --reporter=line desktop -g "updates itself"

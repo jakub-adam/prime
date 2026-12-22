@@ -2,6 +2,20 @@
 
 State as of 22 Dec 2026. Rules for working on it are in [CLAUDE.md](../CLAUDE.md).
 
+## Stage 3: Windows app
+
+| Area | Files |
+|---|---|
+| Window, tray, startup, updates, file storage, token in Credential Manager | `src-tauri/src/main.rs` |
+| The web side of it: storage read into memory before `engine.load()`, refresh on focus and every 15 minutes, update message | `src/app/desktop.ts` |
+| The switch between the two builds: `__DESKTOP__`, true in `vite build --mode desktop` | `vite.config.ts` |
+| Today fills the window height, so all three graphs show at once | `useFit()` in `src/features/today/TodayPage.tsx` |
+| Build, test of the installed app, release | `.github/workflows/windows.yml`, `tests/e2e/desktop.spec.ts` |
+
+- Everything for Windows sits behind `__DESKTOP__`, so the website bundle has none of it.
+- The app is not signed with a paid certificate. Smart App Control blocks it when that is on; see `docs/WINDOWS.md`.
+- The startup entry is set once, on the first run. `startup-set` in the store folder remembers that, so turning it off lasts.
+
 ## Stage 2: graphs first
 
 | Area | Files |

@@ -16,7 +16,8 @@ let browser: Browser | undefined;
 let offline = false;
 
 const ps = (cmd: string) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' }).trim();
-const run = (args: string[] = []) => spawn(EXE, args, { detached: true, stdio: 'ignore', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } }).unref();
+/** api.github.com never resolves, so nothing reaches the real one before the mock is in place */
+const run = (args: string[] = []) => spawn(EXE, args, { detached: true, stdio: 'ignore', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --host-resolver-rules="MAP api.github.com ~NOTFOUND"` } }).unref();
 const copies = () => +ps('@(Get-Process prime -ErrorAction SilentlyContinue).Count');
 /** a hidden window has no main window handle */
 const visible = () => ps('(Get-Process prime).MainWindowHandle') !== '0';
@@ -110,8 +111,17 @@ test('the token goes to Credential Manager, and an unsaved edit survives a crash
 
   // back online: opening the window from the tray sends it
   offline = false;
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  close();
+  await expect.poll(visible).toBe(false);
+  run();
   await expect.poll(() => JSON.parse(gh.raw('settings.json')!).phase).toBe('build');
+  // and shows what another writer changed meanwhile
+  await expect(page.getByText('Unsaved changes').locator('..')).toContainText('0');
+  close();
+  await expect.poll(visible).toBe(false);
+  gh.write('settings.json', JSON.stringify({ ...JSON.parse(gh.raw('settings.json')!), phase: 'hold' }));
+  run();
+  await expect(page.getByRole('radio', { name: 'Hold' })).toHaveAttribute('data-state', 'on');
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await page.getByRole('button', { name: 'Disconnect' }).last().click();
   await expect.poll(() => ps('cmdkey /list')).not.toContain('Prime');

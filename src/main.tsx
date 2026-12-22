@@ -19,10 +19,14 @@ window.addEventListener('hashchange', upgradeLegacyHash);
 
 applyTheme();
 window.addEventListener('online', () => engine.retryPending());
-const refresh = () => { engine.onVisible(); followLive(); };
+const refresh = () => {
+  if (__DESKTOP__) engine.retryPending();
+  engine.onVisible();
+  followLive();
+};
 if (__DESKTOP__) {
   void loadDesktop()
-    .catch(e => toast.error(`Could not read what is saved on this PC: ${e}`, { duration: Infinity }))
+    .catch(e => toast.error(`Could not read what is saved on this PC, so nothing is saved now. Quit Prime in the tray and open it again. ${e}`, { duration: Infinity }))
     .then(() => engine.load()).then(() => { followLive(); startDesktop(refresh); });
 } else {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });

@@ -5,6 +5,7 @@ Food, training, body and activity in one place. A static app for GitHub Pages at
 - **App code** lives here (public). **Your data** lives in a separate private repo (`health-data`), read and written through the GitHub API with a fine-grained token that stays in your browser.
 - Without a token the app shows demo data and saves nothing.
 - Add it to your iPhone home screen from Safari (Share → Add to Home Screen) to use it like an app. It opens on Today, which shows weight and waist, food, and sleep with recovery as graphs over one time range, and works offline with the last data it loaded.
+- **Windows app:** the same app with a tray icon and its own window. Install and use: [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Run locally
 
@@ -20,6 +21,7 @@ Other scripts:
 | Command | What it does |
 |---|---|
 | `npm run build` | Type-check (strict) and build to `dist/` |
+| `npm run build:desktop` | The same for the Windows app, to `dist-desktop/` (no service worker). The installer itself is built on GitHub |
 | `npm run preview` | Serve the production build at http://localhost:4173 |
 | `npm test` | Unit tests for the data layer (sync, conflicts, calculations, Apple Health import) |
 | `npm run e2e` | Playwright smoke, accessibility and screenshot tests (builds and serves the app itself) |
@@ -44,6 +46,7 @@ src/app/        store hooks, router (hash URLs, e.g. #/train/session/<id>), layo
 src/components/ shared UI, charts
 src/features/   today, food, train, activity (feed, workout detail with map, progress), health (summary, categories, sleep),
                 body, metrics, settings
+src-tauri/      the Windows app around it (Tauri 2): window, tray, startup, updates, storage
 tests/          mock GitHub API, fixtures, Playwright specs
 ```
 
@@ -51,7 +54,7 @@ tests/          mock GitHub API, fixtures, Playwright specs
 
 - Files in the data repo: `food.json`, `training.json`, `body.json`, `activities.json`, `health.json`, `settings.json` (schema in the data repo's README), plus one `workouts/<id>.json` per imported watch workout (heart-rate, distance and GPS series; written by the importer in one commit through the Git Data API, read only on the workout's page). Shapes and id formats are unchanged from v1, so the nightly food task keeps working.
 - Every edit is an operation (`upsert`, `remove`, `set`, `health`) applied locally at once and queued per file. Saving PUTs the whole file. On a 409/422 conflict the app refetches, reapplies the queued operations and retries. The queue is kept in `localStorage` (`prime.cache`), so unsaved edits survive reloads and going offline.
-- `localStorage` keys: `prime.gh` (token), `prime.cache` (data, shas, pending ops), `prime.theme`, `prime.details` (the last 8 opened `workouts/<id>.json`, for offline viewing), `prime.live` (the newest Shortcut export, parsed).
+- `localStorage` keys: `prime.gh` (token), `prime.cache` (data, shas, pending ops), `prime.theme`, `prime.details` (the last 8 opened `workouts/<id>.json`, for offline viewing), `prime.live` (the newest Shortcut export, parsed). The Windows app keeps the same keys as files in `%LOCALAPPDATA%\com.jakubadam.prime\store`, except the theme (`localStorage`) and the token (Windows Credential Manager).
 
 ### Live Apple Health data (iPhone Shortcut)
 
