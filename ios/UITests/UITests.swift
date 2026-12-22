@@ -6,6 +6,7 @@ final class UITests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
 
     override func setUp() { continueAfterFailure = false }
+    override func tearDown() { if testRun?.hasSucceeded == false { try? shot("failed") } }
 
     func shot(_ name: String) throws {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(env["OUT"]!)-\(name).png"))
@@ -37,9 +38,17 @@ final class UITests: XCTestCase {
         app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
-    func bringUp(_ element: XCUIElement, down: Bool = true) {
+    /// Scrolls until the element is clear of the bars. Drags without a flick, so it can't fly past.
+    func bringUp(_ element: XCUIElement) {
         let area = app.frame.insetBy(dx: 0, dy: 130)
-        for _ in 0..<14 where !area.contains(CGPoint(x: area.midX, y: element.frame.midY)) { if down { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) } }
+        for _ in 0..<30 {
+            let away = element.frame.midY - area.midY
+            if abs(away) < area.height / 2 { return }
+            let half = max(-area.height, min(area.height, away)) / 2 / app.frame.height
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5 + half))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5 - half)), withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        XCTFail("\(element) could not be scrolled into view")
     }
 
     func server(_ state: String) {

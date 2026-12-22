@@ -118,7 +118,7 @@ export function HealthCard({ k, className }: { k: MetricKey; className?: string 
   const avgF = formatReading(k, s.weekAvg);
   const context = [
     s.doubled ? OVERLAP_NOTE : s.until ? `Partial, until ${s.until}` : null,
-    s.range ? `Today ${s.range}` : !s.exact && s.isToday && k === 'hrAvg' ? 'Average today' : null,
+    s.range ? `Today ${s.range.replace('–', '–\u2060')}` : !s.exact && s.isToday && k === 'hrAvg' ? 'Average today' : null,
     s.weekAvg != null ? `7-day avg ${avgF.value}` : null,
   ].filter(Boolean);
   return (
@@ -128,7 +128,7 @@ export function HealthCard({ k, className }: { k: MetricKey; className?: string 
     >
       <div className="flex items-center gap-2">
         <CategoryIcon cat={def.category} metric={k} size="sm" />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={def.label}>{shortLabel(k)}</span>
+        <span className="min-w-0 flex-1 text-[13px] leading-tight font-medium" title={def.label}>{shortLabel(k)}</span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
       </div>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
@@ -138,9 +138,9 @@ export function HealthCard({ k, className }: { k: MetricKey; className?: string 
       </div>
       <div className="mt-auto flex items-end justify-between gap-3 pt-3">
         <div className="min-w-0 text-[12px] leading-snug text-muted">
-          {context.length ? context.map(c => <div key={c} className={c === OVERLAP_NOTE ? '' : 'truncate'}>{c}</div>) : <div>{s.last ? 'Latest reading' : 'No data yet'}</div>}
+          {context.length ? context.map(c => <div key={c}>{c}</div>) : <div>{s.last ? 'Latest reading' : 'No data yet'}</div>}
         </div>
-        <Sparkline values={s.spark} color={def.category} kind={def.chart === 'bar' ? 'bar' : 'line'} className="h-7 w-16 shrink-0 @[13.5rem]:w-20" />
+        <Sparkline values={s.spark} color={def.category} kind={def.chart === 'bar' ? 'bar' : 'line'} className="h-7 w-12 shrink-0 @[10rem]:w-16 @[13.5rem]:w-20" />
       </div>
     </Link>
   );
@@ -214,10 +214,10 @@ export function WeightCard({ className }: { className?: string }) {
       </div>
       <div className="mt-auto flex items-end justify-between gap-3 pt-3">
         <div className="min-w-0 text-[12px] leading-snug text-muted">
-          {now ? <div className="truncate">7-day avg {fmt(now, 1)}</div> : null}
-          {now && prev ? <div className={cn('truncate', now - prev <= 0 ? 'text-good' : 'text-bad')}>{signed(now - prev)} kg vs last week</div> : null}
+          {now ? <div>7-day avg {fmt(now, 1)}</div> : null}
+          {now && prev ? <div className={now - prev <= 0 ? 'text-good' : 'text-bad'}>{signed(now - prev)} kg vs last week</div> : null}
         </div>
-        <Sparkline values={ws.slice(-14).map(p => p.kg)} color="body" className="h-7 w-16 shrink-0 @[13.5rem]:w-20" />
+        <Sparkline values={ws.slice(-14).map(p => p.kg)} color="body" className="h-7 w-12 shrink-0 @[10rem]:w-16 @[13.5rem]:w-20" />
       </div>
     </Link>
   );

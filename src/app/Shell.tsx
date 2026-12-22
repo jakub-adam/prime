@@ -225,7 +225,7 @@ export function Shell() {
         richColors
         closeButton
         offset={{ top: 'calc(env(safe-area-inset-top) + 12px)' }}
-        mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 8px)' }}
+        mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 60px)' }} // below the top bar, so Settings stays free
         toastOptions={{ className: 'font-sans' }}
       />
     </MotionConfig>

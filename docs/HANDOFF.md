@@ -15,6 +15,7 @@ State as of 22 Dec 2026. Rules for working on it are in [CLAUDE.md](../CLAUDE.md
 
 - Everything for the iPhone sits behind `__IOS__`, and what both apps share behind `__APP__`. The website bundle has none of it.
 - **Installed apps keep their old Swift code and get new web code.** So a new call to Swift has to cope with an app that doesn't know it yet, and existing methods have to stay.
+- The IPA is built on the `xcode-27` Macs, but the simulator tests run on `macos-26`: a booted simulator overloads the Xcode 27 Macs ([runner-images#15553](https://github.com/actions/runner-images/issues/15553)). "The job was not acquired by Runner" only means that GitHub had no free Mac for 15 minutes: run the failed jobs again.
 - The updater plugin (`@capgo/capacitor-updater`) reports to its maker by default. The empty URLs in `capacitor.config.json` turn that off, and the simulator test fails if it calls anyone.
 - Apple Health would go into `Prime.swift`, once there is a paid developer account.
 - `npx cap` needs Node 24, and `npx cap sync` needs a Mac or Windows developer mode (it makes links). GitHub runs it for every build.
