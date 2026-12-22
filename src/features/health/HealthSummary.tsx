@@ -1,7 +1,7 @@
 import { ChevronRight, HeartPulse, Moon, Ruler } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { useData, useGoals, useHealthDays, useSnapshot, useToday } from '@/app/store';
+import { useData, useGoals, useHealthDays, useSettledDays, useSnapshot, useToday } from '@/app/store';
 import { CATEGORIES, healthDays, type MetricKey } from '@/core/calc';
 import { fmtClock, fmtDay, fmtRelative } from '@/core/dates';
 import { EmptyState, PageHeader } from '@/components/common';
@@ -22,9 +22,10 @@ export function RingsCard({ className }: { className?: string }) {
   const today = useToday();
   const last = healthDays(days).filter(d => days[d]?.activeKcal != null || days[d]?.exerciseMin != null).pop();
   const day = last ? days[last] : undefined;
+  const { partial } = useSettledDays();
   return (
     <Card className={className}>
-      <CardHeader title={<Link to="/health/activity" className="hover:underline hover:underline-offset-4">Activity rings</Link>} meta={last ? fmtRelative(last, today) : 'No data yet'} />
+      <CardHeader title={<Link to="/health/activity" className="hover:underline hover:underline-offset-4">Activity rings</Link>} meta={last ? `${fmtRelative(last, today)}${partial[last] ? ` · until ${partial[last]}` : ''}` : 'No data yet'} />
       <CardBody className="flex items-center gap-5">
         <ActivityRings day={day} size={116} />
         <RingsLegend day={day} />

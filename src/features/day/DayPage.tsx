@@ -1,13 +1,14 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Dumbbell, Footprints, Moon, Plus, UtensilsCrossed } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useMatch, useNavigate, useParams } from 'react-router';
-import { useData, useGoals, useHealthDays, useToday } from '@/app/store';
+import { useData, useGoals, useHealthDays, useSettledDays, useToday } from '@/app/store';
 import { NotFound } from '@/app/NotFound';
 import {
   activityLabel, cardioActivities, avg, CATEGORIES, dayTotals, fmtDur, mealsOn, METRICS, sessionSets, sessionVolume, STRESS_LABEL, stressFor,
   stressLevel, weightSeries, type MetricKey,
 } from '@/core/calc';
 import { addDays, fmtDay, fmtLong, fmtRelative } from '@/core/dates';
+import { DAY_TOTALS } from '@/core/live';
 import type { HealthDay } from '@/core/types';
 import { EmptyState, Meter, PageHeader, RowLink } from '@/components/common';
 import { ExerciseIcon } from '@/components/ExerciseIcon';
@@ -16,7 +17,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
 import { MealSheet } from '@/features/food/MealSheet';
 import { macroLine, NutrientSummary } from '@/features/food/nutrition';
-import { ActivityRings, CategoryIcon, formatMetric, metricHref, RingsLegend, shortLabel } from '@/features/health/health-ui';
+import { ActivityRings, CategoryIcon, formatMetric, metricHref, OVERLAP_NOTE, RingsLegend, shortLabel } from '@/features/health/health-ui';
 import { clock, hm } from '@/features/health/SleepPage';
 import { cn, fmt } from '@/lib/utils';
 
@@ -173,11 +174,15 @@ function SleepCard({ d }: { d: HealthDay | undefined }) {
 
 function HealthSections({ date }: { date: string }) {
   const days = useHealthDays();
+  const { settled, partial, doubled: doubledToday } = useSettledDays();
+  const today = useToday();
   const data = useData();
   const d = days[date];
+  const until = partial[date];
+  const doubled = (k: MetricKey) => date === today && doubledToday.includes(k) && d?.[k] != null;
   const weigh = weightSeries(data).find(p => p.date === date);
   const stress = stressFor(days, date);
-  const prev7 = (k: MetricKey) => avg(Array.from({ length: 7 }, (_, i) => days[addDays(date, -1 - i)]?.[k]));
+  const prev7 = (k: MetricKey) => avg(Array.from({ length: 7 }, (_, i) => settled[addDays(date, -1 - i)]?.[k]));
   const cats = CATEGORIES.filter(c => c.key !== 'sleep').map(c => ({ c, ks: c.metrics.filter(k => d?.[k] != null) })).filter(x => x.ks.length);
   if (!d && !weigh) {
     return (
@@ -189,7 +194,7 @@ function HealthSections({ date }: { date: string }) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {d && (d.activeKcal != null || d.exerciseMin != null || d.standHours != null) ? (
           <Card>
-            <CardHeader title="Activity rings" />
+            <CardHeader title="Activity rings" meta={until ? `Partial, until ${until}` : undefined} />
             <CardBody className="flex items-center gap-5"><ActivityRings day={d} size={120} /><RingsLegend day={d} /></CardBody>
           </Card>
         ) : null}
@@ -219,13 +224,15 @@ function HealthSections({ date }: { date: string }) {
             {ks.filter(k => k !== 'stress').map(k => {
               const f = formatMetric(k, d![k], d);
               const p = prev7(k);
-              const diff = p != null && d![k] != null && k !== 'hrAvg' ? d![k]! - p : null;
+              const open = until && DAY_TOTALS.includes(k); // a partial total can't be compared with whole days
+              const diff = p != null && d![k] != null && k !== 'hrAvg' && !open && !doubled(k) ? d![k]! - p : null;
               const good = diff != null && METRICS[k].higherIsBetter != null && Math.abs(diff) > 0 ? (diff > 0) === METRICS[k].higherIsBetter : null;
               return (
                 <li key={k}>
                   <Link to={metricHref(k)} className="block h-full rounded-xl bg-surface p-3 shadow-card transition-colors hover:border-line-strong">
                     <div className="truncate text-[12px] font-semibold text-muted">{shortLabel(k)}</div>
                     <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1"><span className="num text-[24px] leading-tight font-semibold">{f.value}</span>{f.unit ? <span className="text-[12px] text-muted">{f.unit}</span> : null}</div>
+                    {doubled(k) ? <div className="text-[12px] text-muted">{OVERLAP_NOTE}</div> : open ? <div className="text-[12px] text-muted">Partial, until {until}</div> : null}
                     {diff != null ? (
                       <div className={cn('text-[12px]', good === true && 'text-good', good === false && 'text-bad', good == null && 'text-muted')}>
                         {diff >= 0 ? '+' : '−'}{fmt(Math.abs(diff), METRICS[k].dp)} vs 7-day avg

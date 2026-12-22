@@ -4,9 +4,10 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { useData, useHealthDays, useNow, useSnapshot, useToday } from '@/app/store';
+import { useData, useHealthDays, useNow, useSettledDays, useSnapshot, useToday } from '@/app/store';
 import { avg, CATEGORY, healthDays, METRICS, metricSeries, rollingAvg, STRESS_LABEL, stressLevel, weightSeries, type CategoryKey, type MetricKey } from '@/core/calc';
 import { addDays, fmtAgo, fmtClock, fmtRelative } from '@/core/dates';
+import { DAY_TOTALS } from '@/core/live';
 import type { HealthDay } from '@/core/types';
 import { COLOR, Sparkline } from '@/components/spark';
 import { cn, fmt, signed } from '@/lib/utils';
@@ -37,6 +38,9 @@ export function CategoryIcon({ cat, metric, icon, size = 'md', className }: { ca
     </span>
   );
 }
+
+/** Said wherever today's steps, distance or flights are a plain sum of both devices. */
+export const OVERLAP_NOTE = 'iPhone + Watch, may be too high';
 
 /** Card titles short enough to fit a phone-width card. */
 export const SHORT_LABEL: Partial<Record<MetricKey, string>> = {
@@ -73,6 +77,7 @@ export type MetricSummary = ReturnType<typeof useMetricSummary>;
     fresh that is ("as of 16:22", "Mon"). */
 export function useMetricSummary(key: MetricKey) {
   const days = useHealthDays();
+  const { settled, partial, doubled: doubledToday } = useSettledDays();
   const { live } = useSnapshot();
   const today = useToday();
   const now = useNow();
@@ -80,7 +85,7 @@ export function useMetricSummary(key: MetricKey) {
     const dates = healthDays(days).filter(d => days[d]?.[key] != null);
     const last = dates[dates.length - 1] ?? null;
     const lastDay = last ? days[last]! : undefined;
-    const week = last ? dates.filter(d => d > addDays(last, -7)).map(d => days[d]![key]!) : [];
+    const week = last ? dates.filter(d => d > addDays(last, -7)).map(d => settled[d]?.[key]) : [];
     const spark = last ? metricSeries(days, key, addDays(last, -13), last).map(p => p.v) : [];
     const fresh = live && live.date === today ? live : null;
     const reading = fresh?.latest?.[key];
@@ -93,8 +98,10 @@ export function useMetricSummary(key: MetricKey) {
       : last === today ? (Number.isFinite(exportedAt) ? `as of ${fmtClock(exportedAt)}` : 'Today')
       : fmtRelative(last, today);
     const range = last === today && key === 'hrAvg' && lastDay?.hrMin != null && lastDay?.hrMax != null ? `${fmt(lastDay.hrMin)}–${fmt(lastDay.hrMax)}` : null;
-    return { last, value, lastDay, weekAvg: avg(week), spark, count: dates.length, when, exact, range, isToday: last === today };
-  }, [days, key, live, today, now]);
+    const until = last && last !== today && DAY_TOTALS.includes(key) ? partial[last] ?? null : null;
+    const doubled = last === today && doubledToday.includes(key);
+    return { until, doubled, last, value, lastDay, weekAvg: avg(week), spark, count: dates.length, when, exact, range, isToday: last === today };
+  }, [days, settled, partial, doubledToday, key, live, today, now]);
 }
 
 /** A single reading with its unit ("72 bpm", "7:41 h", "49 Moderate"); never a range. */
@@ -110,6 +117,7 @@ export function HealthCard({ k, className }: { k: MetricKey; className?: string 
   const f = formatReading(k, s.value);
   const avgF = formatReading(k, s.weekAvg);
   const context = [
+    s.doubled ? OVERLAP_NOTE : s.until ? `Partial, until ${s.until}` : null,
     s.range ? `Today ${s.range}` : !s.exact && s.isToday && k === 'hrAvg' ? 'Average today' : null,
     s.weekAvg != null ? `7-day avg ${avgF.value}${avgF.unit && k !== 'stress' ? ` ${avgF.unit}` : ''}` : null,
   ].filter(Boolean);
@@ -130,7 +138,7 @@ export function HealthCard({ k, className }: { k: MetricKey; className?: string 
       </div>
       <div className="mt-auto flex items-end justify-between gap-3 pt-3">
         <div className="min-w-0 text-[12px] leading-snug text-muted">
-          {context.length ? context.map(c => <div key={c} className="truncate">{c}</div>) : <div>{s.last ? 'Latest reading' : 'No data yet'}</div>}
+          {context.length ? context.map(c => <div key={c} className={c === OVERLAP_NOTE ? '' : 'truncate'}>{c}</div>) : <div>{s.last ? 'Latest reading' : 'No data yet'}</div>}
         </div>
         <Sparkline values={s.spark} color={def.category} kind={def.chart === 'bar' ? 'bar' : 'line'} className="h-7 w-16 shrink-0 @[13.5rem]:w-20" />
       </div>

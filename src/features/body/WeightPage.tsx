@@ -1,7 +1,7 @@
 import { Pencil, Plus, Scale, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { engine, useData, useGoals, useToday } from '@/app/store';
-import { rollingAvg, weightSeries, type WeightPoint } from '@/core/calc';
+import { rollingAvg, weightSeries, weightStart, type WeightPoint } from '@/core/calc';
 import { addDays, daysBetween, fmtDay, fmtShort } from '@/core/dates';
 import type { Weighin } from '@/core/types';
 import { Legend, TimeChart } from '@/components/charts';
@@ -43,7 +43,7 @@ export function WeightPage() {
   const [deleting, setDeleting] = useState<WeightPoint | null>(null);
   const data = useData();
   const now = rollingAvg(ws, today), prev = rollingAvg(ws, addDays(today, -7)), month = rollingAvg(ws, addDays(today, -28));
-  const first = ws[0];
+  const first = weightStart(ws);
   const toGo = now != null ? now - g.goalWeight : null;
   const weekly = now != null && month != null ? (now - month) / 4 : null;
   const eta = toGo != null && toGo > 0 && weekly != null && weekly < -0.05 ? Math.ceil(toGo / -weekly) : null;

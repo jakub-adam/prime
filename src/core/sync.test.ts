@@ -46,6 +46,17 @@ describe('applyOps', () => {
   });
 });
 
+describe('full import over days saved from the Shortcut', () => {
+  it('wins value by value, and keeps a night it does not have', () => {
+    const d = { days: { '2026-12-13': { sleepH: 8, hrv: 40 } }, workouts: [], shortcut: { '2026-12-13': { keys: ['hrv', 'sleepH'], at: 'x' } } } as Record<string, unknown>;
+    applyOps(d, [{ t: 'health', days: { '2026-12-13': { hrv: 44, steps: 9 } }, workouts: [], at: 'now' }]);
+    expect(d.days).toEqual({ '2026-12-13': { sleepH: 8, hrv: 44, steps: 9 } });
+    expect(d.shortcut).toEqual({ '2026-12-13': { keys: ['sleepH'], at: 'x' } });
+    applyOps(d, [{ t: 'health', days: { '2026-12-13': { sleepH: 8.5 } }, workouts: [], at: 'now' }]);
+    expect(d.shortcut).toEqual({});
+  });
+});
+
 describe('SyncEngine', () => {
   it('runs on sample data when not connected', async () => {
     const e = new SyncEngine({ kv, fetch: gh.fetch, sample: () => ({ ...defaults(), food: { meals: [meal('2026-01-01_x')] } }) });

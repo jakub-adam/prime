@@ -57,10 +57,16 @@ tests/          mock GitHub API, fixtures, Playwright specs
 
 An iPhone Shortcut runs when Prime opens and writes its export to the data repo, either by overwriting `inbox/latest.json` (preferred: one file, and the contents API lists at most 1,000 files per folder) or as a new `inbox/health_<date>_<HHMMSS>.json`. `latest.json` wins when it exists; the export must then carry `today.date`. Prime reads the newest file when it starts and whenever it comes back to the foreground, then checks again every 15 s for 2 minutes so the export from that same opening shows up a few seconds later. The badge on Today shows when the data was exported; tap it to check now.
 
-- Values are lists of the day's samples, one per line: steps, distance, flights, active and resting energy and exercise minutes are summed; heart rate gives average, minimum and maximum; resting and walking HR, HRV, respiratory rate and blood oxygen are averaged; `sleep` + `sleep_duration` give the stages. `vo2max` is used as is. `weight_kg` (the latest weigh-in, which can be days old) is not credited to today.
-- The parsed day is laid over that date in `health.json` for display only (Today, Health, metric pages) and is never written back. If a full Apple Health import is newer than the export, the import's values win and the live ones only fill gaps.
-- Parsing: `src/core/live.ts`; fetching: `SyncEngine.refreshLive()`; timing: `followLive()` in `src/app/store.ts`.
+- Values are lists of the day's samples, one per line: steps, distance, flights, active and resting energy and exercise minutes are summed; heart rate gives average, minimum and maximum; resting and walking HR, HRV, respiratory rate and blood oxygen are averaged; `sleep` + `sleep_duration` + `sleep_start` give each night and its stages. `vo2max` and `weight_kg` are undated readings of the last weeks, so they are not credited to today.
+- iPhone and Watch both count steps, distance and flights. With the optional parallel lists `steps_source`, `distance_km_source` and `flights_source` the larger source is used, like a full import does. Without them the sum is shown for today only, marked “iPhone + Watch, may be too high”, and never saved. The guide for the Shortcut is in [docs/SHORTCUT.md](docs/SHORTCUT.md).
+- The app lays the parsed day over that date for display only. Saving happens in the data repo: its workflow runs `tools/fold-inbox.mjs` on every push to `inbox/`, which folds the last 20 exports into `health.json` with the same parser (`foldExport()`). Values from a full import are never changed, a night only replaces a shorter one, and `health.json` → `shortcut` records which values came from the Shortcut.
+- A day whose last export is before 21:00 is partial: its totals (steps, energy, exercise minutes and so on) are shown with the time they stop at and left out of averages and of best and lowest day. Sleep, resting heart rate and HRV always count.
+- Parsing and saving: `src/core/live.ts`; fetching: `SyncEngine.refreshLive()`; timing: `followLive()` in `src/app/store.ts`.
 - Settings adds optional keys: `stepsGoal`, `sleepGoalH`, and for Activity `maxHr` (zones, default 202), `easyPaceSec` (default 390 = 6:30 /km), `importRoutes` (default true) and `routePrivacyM` (metres hidden at each end of a route, default 200). Only changed keys are written; anything else in `settings.json` is left alone.
+
+### Set tags
+
+A set can carry `noReps: true` (“x”: done, reps not recorded, shown but left out of every stat) and `toFailure: true` (“F”). Both are optional and can be combined.
 
 ## Health tab and Apple Health import
 

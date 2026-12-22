@@ -1,15 +1,15 @@
 import { Play, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useData, useDraft, useGoals, useHealthDays, useToday } from '@/app/store';
-import { dayTotals, mealsOn, METRICS, sessionSets, STRESS_LABEL, stressFor, stressLevel, weekStreak, weekStrip, type MetricKey } from '@/core/calc';
+import { useData, useDraft, useGoals, useHealthDays, useSettledDays, useToday } from '@/app/store';
+import { dayTotals, mealsOn, METRICS, readinessCaption, sessionSets, STRESS_LABEL, stressFor, stressLevel, weekStreak, weekStrip, type MetricKey } from '@/core/calc';
 import { fmtClock, fmtDow, fmtLong, mondayOf } from '@/core/dates';
 import { PageHeader } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { WeighinSheet } from '@/features/body/sheets';
 import { MealSheet } from '@/features/food/MealSheet';
-import { formatReading, metricHref, shortLabel, useMetricSummary } from '@/features/health/health-ui';
+import { formatReading, metricHref, OVERLAP_NOTE, shortLabel, useMetricSummary } from '@/features/health/health-ui';
 import { ActivitySheet } from '@/features/move/ActivitySheet';
 import { StartWorkoutSheet } from '@/features/train/StartWorkoutSheet';
 import { cn, fmt, signed } from '@/lib/utils';
@@ -44,14 +44,16 @@ function ReadinessCard({ className }: { className?: string }) {
   const sleepMin = sleep.value != null ? Math.round(sleep.value * 60) : null;
   const restDelta = rest.value != null && rest.weekAvg != null ? Math.round(rest.value - rest.weekAvg) : null;
   const hrvDelta = hrv.value != null && base?.hrv ? Math.round(hrv.value - base.hrv.mean) : null;
-  const notes = [
+  const notes = rest.last !== today || hrv.last !== today ? '' : [
     hrvDelta != null ? (hrvDelta === 0 ? 'HRV is at your 4-week baseline' : `HRV is ${Math.abs(hrvDelta)} ms ${hrvDelta > 0 ? 'above' : 'below'} your 4-week baseline`) : null,
     restDelta != null ? (restDelta === 0 ? 'resting heart rate matches your 7-day average' : `resting heart rate is ${Math.abs(restDelta)} bpm ${restDelta > 0 ? 'above' : 'below'} your 7-day average`) : null,
   ].filter(Boolean).join(' and ');
+  const caption = readinessCaption([sleep.last, rest.last, hrv.last, stress.last], today);
+  const dated = (s: { last: string | null; when: string }, text: string) => (s.last === today ? text : s.when);
   const any = sleep.last || rest.last || hrv.last || stress.last;
   return (
     <Card className={cn('flex flex-col', className)} aria-labelledby="ready-h">
-      <CardHeader id="ready-h" title="Readiness" action={<span className="text-[12px] text-muted">Last night and this morning</span>} />
+      <CardHeader id="ready-h" title="Readiness" action={<span className="text-[12px] text-muted">{caption}</span>} />
       <CardBody className="flex flex-1 flex-col gap-4">
         {any ? (
           <>
@@ -60,11 +62,11 @@ function ReadinessCard({ className }: { className?: string }) {
                 value={sleepMin != null ? <>{Math.floor(sleepMin / 60)}<span className="text-[12px] font-normal text-muted"> h </span>{String(sleepMin % 60).padStart(2, '0')}</> : '–'}
                 {...(sleepMin != null ? { unit: 'min', sub: sleep.last === today ? `Goal ${fmt(g.sleepGoalH, g.sleepGoalH % 1 ? 1 : 0)} h` : sleep.when, ...(sleep.last === today && sleepMin >= g.sleepGoalH * 60 ? { tone: 'good' as const } : {}) } : { sub: 'No data' })} />
               <Figure to={metricHref('restingHr')} label="Resting heart rate" value={rest.value != null ? fmt(rest.value) : '–'} unit="bpm"
-                sub={restDelta != null ? `${signed(restDelta, 0)} vs 7-day average` : rest.when || 'No data'} />
+                sub={restDelta != null ? dated(rest, `${signed(restDelta, 0)} vs 7-day average`) : rest.when || 'No data'} />
               <Figure to={metricHref('hrv')} label="HRV" value={hrv.value != null ? fmt(hrv.value) : '–'} unit="ms"
-                sub={hrvDelta != null ? `${signed(hrvDelta, 0)} vs 4-week baseline` : hrv.when || 'No data'} {...(hrvDelta != null && hrvDelta !== 0 ? { tone: hrvDelta > 0 ? 'good' as const : 'bad' as const } : {})} />
+                sub={hrvDelta != null ? dated(hrv, `${signed(hrvDelta, 0)} vs 4-week baseline`) : hrv.when || 'No data'} {...(hrvDelta != null && hrvDelta !== 0 && hrv.last === today ? { tone: hrvDelta > 0 ? 'good' as const : 'bad' as const } : {})} />
               <Figure to={metricHref('stress')} label="Stress" value={stress.value != null ? fmt(stress.value) : '–'}
-                sub={stress.value != null ? `${STRESS_LABEL[stressLevel(stress.value)]} · estimate` : 'Needs HRV and resting HR'} />
+                sub={stress.value != null ? dated(stress, `${STRESS_LABEL[stressLevel(stress.value)]} · estimate`) : 'Needs HRV and resting HR'} />
             </div>
             {notes ? <p className="mt-auto border-t border-line pt-3 text-[13px] text-muted">{notes[0]!.toUpperCase() + notes.slice(1)}.</p> : null}
           </>
@@ -200,10 +202,11 @@ function TrainingCard({ className }: { className?: string }) {
         <ul className="grid grid-cols-7 gap-1.5 text-center" aria-label="This week">
           {week.map(d => (
             <li key={d.date}>
-              <Link to={`/day/${d.date}`} aria-label={`${fmtLong(d.date)}: ${d.items.length ? d.items.map(i => i.label).join(', ') : 'nothing logged'}`}
+              <Link to={`/day/${d.date}`}
                 className={cn('flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-lg bg-surface-2 shadow-card transition-colors hover:bg-surface-3', d.isToday && 'shadow-[0_0_0_1px_var(--accent)]')}>
                 <span className={cn('text-[11px]', d.isToday ? 'text-ink' : 'text-muted')}>{fmtDow(d.date)}</span>
                 <span className="num text-sm font-medium">{d.date.slice(8).replace(/^0/, '')}</span>
+                <span className="sr-only">{d.items.length ? d.items.map(i => i.label).join(', ') : 'nothing logged'}</span>
                 <span aria-hidden className={cn('size-1.5 rounded-full', d.items.length ? 'bg-ink' : 'bg-transparent')} />
               </Link>
             </li>
@@ -221,6 +224,7 @@ function MovementCard({ className }: { className?: string }) {
   const days = useHealthDays();
   const today = useToday();
   const g = useGoals();
+  const doubled = useSettledDays().doubled.length > 0;
   const d = days[today];
   const rows: [string, number | undefined, number, string, string][] = [
     ['Move', d?.activeKcal, 500, 'kcal', '/health/metric/activeKcal'],
@@ -238,7 +242,12 @@ function MovementCard({ className }: { className?: string }) {
             <Bar className="mt-2" pct={(v ?? 0) / goal} />
           </Link>
         ))}
-        {extra ? <p className="num mt-auto border-t border-line pt-3 text-[12px] text-muted">{extra}</p> : null}
+        {extra || doubled ? (
+          <div className="num mt-auto space-y-1 border-t border-line pt-3 text-[12px] text-muted">
+            {extra ? <p>{extra}</p> : null}
+            {doubled ? <p>Steps, distance and flights: {OVERLAP_NOTE}.</p> : null}
+          </div>
+        ) : null}
       </CardBody>
     </Card>
   );

@@ -4,7 +4,9 @@ import {
   rollingAvg, weekStrip, weightSeries, presentMetrics,
 } from './calc';
 import { CSV_DATASETS, toCsv } from './csv';
-import { stressFor, stressLevel, withStress } from './calc';
+import {
+  bests, draftFromSession, exerciseRecords, fmtSet, readinessCaption, sessionSets, sessionVolume, stressFor, stressLevel, weightStart, withStress,
+} from './calc';
 import { mondayOf } from './dates';
 import { defaults } from './ops';
 import type { Session } from './types';
@@ -44,6 +46,21 @@ describe('data helpers', () => {
       { date: '2026-10-02', kg: 87, src: 'Logged', id: 'w' },
     ]);
   });
+  it('counts "since start" from the first logged weigh-in, not from older Apple Health entries', () => {
+    const d = defaults();
+    d.health.days = { '2026-03-01': { weightKg: 90 } };
+    d.body.weighins = [{ id: 'a', date: '2026-03-10', kg: 95 }, { id: 'b', date: '2026-03-11', kg: 94 }];
+    expect(weightStart(weightSeries(d))).toMatchObject({ date: '2026-03-10', kg: 95 });
+    d.body.weighins = [];
+    expect(weightStart(weightSeries(d))).toMatchObject({ kg: 90 });
+  });
+  it('claims last night and this morning only when every value is from today', () => {
+    const today = '2026-12-22', old = '2026-12-12';
+    expect(readinessCaption([today, today, null], today)).toBe('Last night and this morning');
+    expect(readinessCaption([old, old], today)).toBe('Last data Sat 12 Dec');
+    expect(readinessCaption([today, old], today)).toBe('Some values are older');
+    expect(readinessCaption([null], today)).toBe('');
+  });
   it('day totals', () => {
     const meals = [{ id: 'a', date: 'd', meal: 'x', kcal: 500, protein: 40 }, { id: 'b', date: 'd', meal: 'y', kcal: 250, protein: 20.5 }];
     expect(dayTotals(meals, 'd')).toMatchObject({ kcal: 750, protein: 60.5, n: 2, carbs: null, fat: null });
@@ -66,6 +83,33 @@ describe('data helpers', () => {
     expect(draftToSession(d, () => 'id')).toBe('Fill in at least one set.');
     d.exercises.push({ name: 'Dips', kind: 'bw', sets: [{ reps: '10', kg: '', sec: '' }, { reps: '', kg: '', sec: '' }] });
     expect(draftToSession(d, () => 'abc')).toEqual({ id: '2026-10-25_abc', date: '2026-10-25', name: 'X', notes: '', exercises: [{ name: 'Dips', kind: 'bw', sets: [{ reps: 10 }] }] });
+  });
+});
+
+describe('set tags', () => {
+  const s: Session = { id: 's', date: '2026-03-02', name: 'Push', exercises: [
+    { name: 'Dip', kind: 'bw', sets: [{ noReps: true, toFailure: true }, { noReps: true, toFailure: true }] },
+    { name: 'Bench press', kind: 'weight', sets: [{ kg: 80, reps: 8, toFailure: true }, { kg: 100, noReps: true }] },
+  ] };
+  it('are written next to the set', () => {
+    expect(fmtSet('bw', { noReps: true, toFailure: true })).toBe('x F');
+    expect(fmtSet('bw', { reps: 12, toFailure: true })).toBe('12 reps F');
+    expect(fmtSet('weight', { kg: 80, noReps: true })).toBe('80 kg × x');
+    expect(fmtSet('weight', { kg: 80, reps: 8 })).toBe('80 kg × 8');
+    expect(fmtSet('hold', { noReps: true, kg: 5 })).toBe('x +5 kg');
+  });
+  it('leave sets without reps out of every stat', () => {
+    expect(sessionSets(s)).toBe(1);
+    expect(sessionVolume(s)).toBe(640);
+    expect(bests([s]).map(b => b.name)).toEqual(['Bench press']);
+    expect(exerciseRecords([s], 'Dip')).toBeNull();
+    expect(exerciseRecords([s], 'Bench press')!.heaviest!.kg).toBe(80);
+  });
+  it('survive editing the workout', () => {
+    expect((draftToSession(draftFromSession(s), () => 'x') as Session).exercises).toEqual(s.exercises);
+    const d = draftFromSession(s);
+    d.exercises[0]!.sets[0]!.reps = '12'; // the count turns up later
+    expect((draftToSession(d, () => 'x') as Session).exercises[0]!.sets[0]).toEqual({ reps: 12, toFailure: true });
   });
 });
 
@@ -108,7 +152,7 @@ describe('csv', () => {
   it('flattens training sets', () => {
     const d = defaults();
     d.training.sessions = [sess('s', '2026-10-01', 'U', 80, 8)];
-    expect(CSV_DATASETS.find(x => x.key === 'sets')!.build(d)).toContain('s,2026-10-01,U,Bench press,weight,1,8,80,');
+    expect(CSV_DATASETS.find(x => x.key === 'sets')!.build(d)).toContain('s,2026-10-01,U,Bench press,weight,1,8,80,,,');
   });
 });
 

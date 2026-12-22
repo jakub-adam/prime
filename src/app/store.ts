@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { goals, withStress, type Draft } from '@/core/calc';
 import { todayStr } from '@/core/dates';
-import { mergeLive } from '@/core/live';
+import { doubledKeys, mergeLive, partialDays, savedAt, settledDays } from '@/core/live';
 import { sampleData, sampleDetails, sampleLive } from '@/core/sample';
 import { KEYS, browserKV, readJSON, writeJSON } from '@/core/storage';
 import { SyncEngine } from '@/core/sync';
@@ -32,9 +32,21 @@ export function useGoals() {
 /** Apple Health days with today's live Shortcut values laid over them, plus derived metrics
     (stress). Display only; never written back. */
 export function useHealthDays() {
-  const { data, live } = useSnapshot();
-  const days = data.health.days, importedAt = data.health.importedAt;
-  return useMemo(() => withStress(mergeLive(days, live, importedAt)), [days, live, importedAt]);
+  const { data: { health }, live } = useSnapshot();
+  const today = useToday();
+  return useMemo(() => withStress(mergeLive(health.days, live, live ? savedAt(health, live.date) : undefined, today)), [health, live, today]);
+}
+
+/** The same days for averages and best or lowest day: totals of partial days are left out.
+    `partial` has those days with the time their totals stop at, `doubled` today's keys that add iPhone and Watch. */
+export function useSettledDays() {
+  const { data: { health }, live } = useSnapshot();
+  const days = useHealthDays();
+  const today = useToday();
+  return useMemo(() => {
+    const partial = partialDays(health, live), doubled = doubledKeys(health, live, today);
+    return { partial, doubled, settled: settledDays(days, partial, doubled, today) };
+  }, [health, live, days, today]);
 }
 
 /** Live status for the Today header: when the Shortcut last exported and whether a check is running. */

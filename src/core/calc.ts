@@ -1,6 +1,6 @@
 /* Domain calculations. Formulas are unchanged from Prime v1:
    Epley e1RM and the 7-day rolling weight average. */
-import { addDays, daysBetween, mondayOf, range } from './dates';
+import { addDays, daysBetween, fmtDay, mondayOf, range } from './dates';
 import { DEFAULT_SLEEP_GOAL_H, DEFAULT_STEPS_GOAL } from './ops';
 import { DEFAULT_MAX_HR, DEFAULT_PRIVACY_M, idOf, mergeWorkouts } from './workout';
 import type { Activity, DataFiles, HealthWorkout, Exercise, ExerciseKind, HealthDay, Meal, Session, SetEntry, Settings } from './types';
@@ -92,6 +92,8 @@ export function weightSeries(data: Pick<DataFiles, 'health' | 'body'>): WeightPo
   for (const w of data.body.weighins) byDay[w.date] = { kg: +w.kg, src: 'Logged', id: w.id };
   return Object.entries(byDay).sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, v]) => ({ date, ...v }));
 }
+/** Where "since start" counts from: the first logged weigh-in, not older Apple Health entries. */
+export const weightStart = (series: WeightPoint[]) => series.find(p => p.src === 'Logged') ?? series[0];
 export function rollingAvg(series: { date: string; kg: number }[], day: string, n = 7) {
   const from = addDays(day, -(n - 1));
   return avg(series.filter(p => p.date >= from && p.date <= day).map(p => p.kg));
@@ -113,7 +115,10 @@ export const EXERCISES = [
   'Biceps curl', 'Box jump', 'Broad jump',
 ];
 export const e1rm = (kg: number, reps: number) => (reps <= 1 ? kg : kg * (1 + reps / 30));
+/** Sets that count in stats: all but the ones whose reps were not recorded ("x"). */
+export const countedSets = (ex: Exercise) => ex.sets.filter(st => !st.noReps);
 export function setMetric(kind: ExerciseKind, st: SetEntry) {
+  if (st.noReps) return null;
   if (kind === 'weight') return st.kg && st.reps ? e1rm(+st.kg, +st.reps) : null;
   if (kind === 'hold') return st.sec ? +st.sec : null;
   return st.reps ? +st.reps : null;
@@ -122,20 +127,22 @@ export function exMetric(ex: Exercise) {
   return Math.max(-Infinity, ...ex.sets.map(st => setMetric(ex.kind, st)).filter((v): v is number => v != null));
 }
 const kgStr = (kg: number) => (kg % 1 ? kg.toFixed(1) : String(kg));
-/** Readable set: "150 kg × 9", "9 reps +20 kg", "12 s +5 kg". The unit always sits next to the number it belongs to. */
+/** Readable set: "150 kg × 9", "9 reps +20 kg", "12 s +5 kg", with "x" for reps that were not recorded
+    and "F" for a set to failure. The unit always sits next to the number it belongs to. */
 export function fmtSet(kind: ExerciseKind, st: SetEntry) {
-  const plus = st.kg ? ` +${kgStr(+st.kg)} kg` : '';
-  if (kind === 'weight') return `${kgStr(+(st.kg ?? 0))} kg × ${st.reps ?? ''}`;
-  if (kind === 'hold') return `${st.sec ?? ''} s${plus}`;
-  return `${st.reps ?? ''} ${st.reps === 1 ? 'rep' : 'reps'}${plus}`;
+  const plus = st.kg ? ` +${kgStr(+st.kg)} kg` : '', fail = st.toFailure ? ' F' : '';
+  if (kind === 'weight') return `${st.kg || !st.noReps ? `${kgStr(+(st.kg ?? 0))} kg × ` : ''}${st.noReps ? 'x' : st.reps ?? ''}${fail}`;
+  if (st.noReps) return `x${plus}${fail}`;
+  if (kind === 'hold') return `${st.sec ?? ''} s${plus}${fail}`;
+  return `${st.reps ?? ''} ${st.reps === 1 ? 'rep' : 'reps'}${plus}${fail}`;
 }
 export const metricUnit = (kind: ExerciseKind) => (kind === 'weight' ? 'kg e1RM' : kind === 'hold' ? 's best hold' : 'best reps');
 export function exVolume(ex: Exercise) {
   if (ex.kind !== 'weight') return 0;
-  return sum(ex.sets.map(st => (st.kg || 0) * (st.reps || 0)));
+  return sum(countedSets(ex).map(st => (st.kg || 0) * (st.reps || 0)));
 }
 export function sessionVolume(s: Session) { return sum(s.exercises.map(exVolume)); }
-export function sessionSets(s: Session) { return sum(s.exercises.map(e => e.sets.length)); }
+export function sessionSets(s: Session) { return sum(s.exercises.map(e => countedSets(e).length)); }
 
 export const byDateAsc = <T extends { date: string }>(a: T, b: T) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 export const byDateDesc = <T extends { date: string }>(a: T, b: T) => byDateAsc(b, a);
@@ -185,7 +192,7 @@ export function recentSessionNames(sessions: Session[]) {
 
 /* ---------- drafts (in-progress workout, stored in prime.draft) ---------- */
 /* done, rest, startedAt and durationMin are optional so drafts saved by older versions still load. */
-export type DraftSet = { reps: string | number; kg: string | number; sec: string | number; done?: boolean };
+export type DraftSet = { reps: string | number; kg: string | number; sec: string | number; done?: boolean } & Pick<SetEntry, 'noReps' | 'toFailure'>;
 export type DraftExercise = { name: string; kind: ExerciseKind; sets: DraftSet[]; rest?: number };
 export type Draft = { id: string | null; date: string; name: string; notes: string; exercises: DraftExercise[]; startedAt?: number; durationMin?: number };
 
@@ -199,10 +206,11 @@ export function newDraft(sessions: Session[], name: string, today: string, from?
   const last = from ?? [...sessions].filter(x => x.name === name).sort(byDateAsc).pop();
   return { id: null, date: today, name, notes: '', exercises: last ? last.exercises.map(ex => blankEx(sessions, ex.name)) : [] };
 }
+const setTags = (st: SetEntry | DraftSet): Pick<SetEntry, 'noReps' | 'toFailure'> => ({ ...(st.noReps ? { noReps: true } : {}), ...(st.toFailure ? { toFailure: true } : {}) });
 export function draftFromSession(s: Session): Draft {
   return {
     id: s.id, date: s.date, name: s.name, notes: s.notes || '',
-    exercises: s.exercises.map(ex => ({ name: ex.name, kind: ex.kind, sets: ex.sets.map(st => ({ reps: st.reps ?? '', kg: st.kg ?? '', sec: st.sec ?? '', done: true })) })),
+    exercises: s.exercises.map(ex => ({ name: ex.name, kind: ex.kind, sets: ex.sets.map(st => ({ reps: st.reps ?? '', kg: st.kg ?? '', sec: st.sec ?? '', done: true, ...setTags(st) })) })),
     ...(s.durationMin != null ? { durationMin: s.durationMin } : {}),
   };
 }
@@ -211,8 +219,9 @@ export function draftToSession(d: Draft, makeId: () => string): Session | string
     name: ex.name.trim(),
     kind: ex.kind,
     sets: ex.sets
-      .map(st => ({ reps: num(st.reps), kg: num(st.kg), sec: num(st.sec) }))
-      .filter(st => (ex.kind === 'hold' ? st.sec : st.reps) != null)
+      .map(st => ({ reps: num(st.reps), kg: num(st.kg), sec: num(st.sec), ...setTags(st) }))
+      .map(st => ({ ...st, noReps: (ex.kind === 'hold' ? st.sec : st.reps) == null ? st.noReps : undefined })) // a number typed in later counts
+      .filter(st => st.noReps || (ex.kind === 'hold' ? st.sec : st.reps) != null)
       .map(st => Object.fromEntries(Object.entries(st).filter(([, v]) => v != null)) as SetEntry),
   })).filter(ex => ex.name && ex.sets.length);
   if (!exercises.length) return 'Fill in at least one set.';
@@ -435,6 +444,16 @@ export function rolling(series: { date: string; v: number | null }[], n = 7) {
   });
 }
 
+/** Caption for values that should be from last night and this morning. It only says so when they are;
+    otherwise it gives the date of the newest one, or says that some are older. */
+export function readinessCaption(dates: (string | null)[], today: string) {
+  const have = dates.filter((d): d is string => !!d).sort();
+  const newest = have[have.length - 1];
+  if (!newest) return '';
+  if (newest !== today) return `Last data ${fmtDay(newest)}`;
+  return have[0] === today ? 'Last night and this morning' : 'Some values are older';
+}
+
 /* ---------- stress estimate (derived, never saved) ----------
    Apple Watch has no stress metric. This scores each day 0–100 from how far HRV (lower = more
    stress) and resting HR (higher = more stress) are from your own baseline: the previous 28 days,
@@ -566,14 +585,14 @@ export function overload(sessions: Session[], limit = 6): Overload[] {
 
 /** Personal records for one exercise. */
 export function exerciseRecords(sessions: Session[], name: string) {
-  const h = exHistory(sessions, name);
+  const h = exHistory(sessions, name).filter(x => countedSets(x.ex).length);
   if (!h.length) return null;
   const kind = h[h.length - 1]!.ex.kind;
   let bestM: (typeof h)[number] | null = null, mostVol: (typeof h)[number] | null = null, mostReps: { date: string; reps: number } | null = null, heaviest: { date: string; kg: number } | null = null;
   for (const x of h) {
     if (Number.isFinite(x.m) && (!bestM || x.m > bestM.m)) bestM = x;
     if (!mostVol || exVolume(x.ex) > exVolume(mostVol.ex)) mostVol = x;
-    for (const st of x.ex.sets) {
+    for (const st of countedSets(x.ex)) {
       if (st.reps != null && (!mostReps || st.reps > mostReps.reps)) mostReps = { date: x.date, reps: st.reps };
       if (st.kg != null && (!heaviest || st.kg > heaviest.kg)) heaviest = { date: x.date, kg: st.kg };
     }

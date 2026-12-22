@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useGoals, useHealthDays, useSnapshot, useToday } from '@/app/store';
+import { useGoals, useHealthDays, useSettledDays, useSnapshot, useToday } from '@/app/store';
 import { NotFound } from '@/app/NotFound';
 import { avg, CATEGORY, healthDays, isMetricKey, METRICS, metricSeries, rolling, STRESS_LABEL, stressFor, stressLevel } from '@/core/calc';
 import { addDays, fmtClock, fmtDay, fmtShort, mondayOf } from '@/core/dates';
@@ -9,7 +9,8 @@ import { EmptyState, KV, PageHeader } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/misc';
-import { CategoryIcon } from '@/features/health/health-ui';
+import { DAY_TOTALS } from '@/core/live';
+import { CategoryIcon, OVERLAP_NOTE } from '@/features/health/health-ui';
 import { cn, fmt, signed } from '@/lib/utils';
 import { HourlyChart } from './HourlyChart';
 
@@ -90,6 +91,7 @@ export function MetricPage() {
   const today = useToday();
   const nav = useNavigate();
   const days = useHealthDays();
+  const { settled, partial, doubled } = useSettledDays();
   const k = isMetricKey(key) ? key : null;
   const all = useMemo(() => (k ? healthDays(days).filter(d => days[d]?.[k] != null) : []), [days, k]);
   if (!k) return <NotFound />;
@@ -117,7 +119,8 @@ export function MetricPage() {
   const weekly = n > 92;
   const from = addDays(lastDay, -(n - 1));
   const series = metricSeries(days, k, from, lastDay);
-  const roll = rolling(metricSeries(days, k, addDays(from, -6), lastDay), 7).slice(6);
+  const full = metricSeries(settled, k, from, lastDay);
+  const roll = rolling(metricSeries(settled, k, addDays(from, -6), lastDay), 7).slice(6);
   const daily: DailyRow[] = series.map((p, i) => ({
     date: p.date,
     v: p.v,
@@ -125,11 +128,11 @@ export function MetricPage() {
     lo: days[p.date]?.hrMin ?? null,
     hi: days[p.date]?.hrMax ?? null,
   }));
-  const rows = weekly ? weeklyRows(daily, def.dp) : daily;
-  const vals = series.map(p => p.v).filter((v): v is number => v != null);
+  const rows = weekly ? weeklyRows(daily.map((r, i) => ({ ...r, v: full[i]!.v })), def.dp) : daily;
+  const vals = full.map(p => p.v).filter((v): v is number => v != null);
   const a = avg(vals);
-  const prevAvg = avg(metricSeries(days, k, addDays(from, -n), addDays(from, -1)).map(p => p.v));
-  const withV = series.filter(p => p.v != null);
+  const prevAvg = avg(metricSeries(settled, k, addDays(from, -n), addDays(from, -1)).map(p => p.v));
+  const withV = full.filter(p => p.v != null);
   const better = (x: number, y: number) => (def.higherIsBetter === false ? x < y : x > y);
   const best = withV.length ? withV.reduce((x, y) => (better(y.v!, x.v!) ? y : x)) : null;
   const worst = withV.length ? withV.reduce((x, y) => (better(x.v!, y.v!) ? y : x)) : null;
@@ -146,11 +149,15 @@ export function MetricPage() {
     if (!weeks.some(x => x.start === m)) weeks.push({ start: m, avg: null, n: 0 });
   }
   for (const w of weeks) {
-    const vs = all.filter(d => mondayOf(d) === w.start).map(d => days[d]![k]!);
+    const vs = all.filter(d => mondayOf(d) === w.start).map(d => settled[d]?.[k]).filter((v): v is number => v != null);
     w.avg = avg(vs);
     w.n = vs.length;
   }
   weeks.sort((x, y) => (x.start < y.start ? 1 : -1));
+
+  const untilOf = (d: string) => (DAY_TOTALS.includes(k) ? partial[d] : undefined);
+  const doubledToday = doubled.includes(k);
+  const leftOut = series.filter(p => p.v != null && untilOf(p.date)).length;
 
   const mainSeries: Series[] = def.chart === 'range'
     ? [{ key: 'lo', key2: 'hi', label: 'Range', kind: 'range', color, format: v => `${f(v)} bpm` }, { key: 'v', label: 'Average', kind: 'dots', color: 'ink', format: v => `${f(v)} bpm` }]
@@ -197,7 +204,7 @@ export function MetricPage() {
                   The hour-by-hour view is built from the Apple Health Shortcut’s export for today{fresh ? ', and this metric was not in it' : ', which has not arrived yet'}. Days before today are kept as daily values: use 7D, 14D or 30D.
                 </EmptyState>
               )}
-              <p className="mt-3 text-[13px] text-muted">{def.blurb}</p>
+              <p className="mt-3 text-[13px] text-muted">{doubled.includes(k) ? `${OVERLAP_NOTE}. ` : ''}{def.blurb}</p>
             </CardBody>
           </Card>
           {more}
@@ -239,11 +246,11 @@ export function MetricPage() {
             />
             {selRow ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[10px] bg-surface-2 px-3.5 py-2.5 shadow-card" aria-live="polite">
-                <span className="text-[13px] text-muted">{fmtDay(selRow.date)}</span>
+                <span className="text-[13px] text-muted">{fmtDay(selRow.date)}{doubledToday && selRow.date === today ? ` · ${OVERLAP_NOTE}` : untilOf(selRow.date) ? ` · partial, until ${untilOf(selRow.date)}` : ''}</span>
                 <span className="num">
                   <span className="text-[17px] font-semibold">{selRow.lo != null && selRow.hi != null && k === 'hrAvg' ? `${f(selRow.lo)}–${f(selRow.hi)} bpm` : fmtV(selRow.v!)}</span>
                   {selRow.lo != null && k === 'hrAvg' ? <span className="ml-2 text-[13px] text-muted">average {f(selRow.v)}</span> : null}
-                  {a != null ? <span className="ml-2 text-[13px] text-muted">{signed(selRow.v! - a, def.dp)} vs {rangeLabel} avg</span> : null}
+                  {a != null && full.some(p => p.date === selRow.date && p.v != null) ? <span className="ml-2 text-[13px] text-muted">{signed(selRow.v! - a, def.dp)} vs {rangeLabel} avg</span> : null}
                 </span>
                 <Button variant="ghost" size="sm" className="-mr-2 text-lane-ink" onClick={() => nav(`/health/day/${selRow.date}`)}>Open day</Button>
               </div>
@@ -259,6 +266,7 @@ export function MetricPage() {
                 ...(goal != null ? [{ label: 'Goal', color: 'muted' as const, kind: 'dash' as const }] : []),
               ]} />
             </div>
+            {leftOut ? <p className="mt-3 text-[13px] text-muted">{leftOut === 1 ? '1 partial day is' : `${leftOut} partial days are`} left out of averages and of best and lowest day: the last export was before 21:00.</p> : null}
             <p className="mt-3 text-[13px] text-muted">{def.blurb}{goal != null ? ' Change the goal in Settings.' : ''}</p>
           </CardBody>
         </Card>

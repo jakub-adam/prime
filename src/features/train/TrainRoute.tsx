@@ -5,7 +5,7 @@ import { Link, useMatch, useNavigate, useParams } from 'react-router';
 import { drafts, engine, useData, useDraft, useToday } from '@/app/store';
 import { NotFound } from '@/app/NotFound';
 import {
-  bests, byDateDesc, draftFromSession, exerciseNames, exerciseRecords, exHistory, exMetric, fmtSet, KIND_LABEL, metricUnit, newDraft,
+  bests, byDateDesc, countedSets, draftFromSession, exerciseNames, exerciseRecords, exHistory, exMetric, exVolume, fmtSet, KIND_LABEL, metricUnit, newDraft,
   prFlags, sessionPrCount, sessionSets, sessionVolume, setMetric, watchStrength, type Draft,
 } from '@/core/calc';
 import { fmtDay, fmtRelative, fmtShort } from '@/core/dates';
@@ -212,7 +212,7 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
           <ol className="mt-4 flex flex-col gap-3">
             {s.exercises.map((ex, i) => {
               const isPr = flags.has(s.id + '|' + ex.name.toLowerCase());
-              const prevH = exHistory(sessions, ex.name).filter(h => h.sess.id !== s.id && (h.date < s.date || (h.date === s.date && h.sess.id < s.id)));
+              const prevH = exHistory(sessions, ex.name).filter(h => Number.isFinite(h.m) && h.sess.id !== s.id && (h.date < s.date || (h.date === s.date && h.sess.id < s.id)));
               const prev = prevH[prevH.length - 1];
               const m = exMetric(ex);
               const diff = prev && Number.isFinite(m) && Number.isFinite(prev.m) ? m - prev.m : null;
@@ -253,8 +253,8 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
                     </tbody>
                   </table>
                   <div className="flex flex-wrap justify-between gap-2 border-t border-line/60 bg-surface-2/60 px-4 py-2 text-[12px] text-muted">
-                    <span>{ex.kind === 'weight' ? `Volume ${fmt(ex.sets.reduce((a, st) => a + (st.kg || 0) * (st.reps || 0), 0))} kg` : `${ex.sets.length} sets`}</span>
-                    {diff != null ? <span className={cn('font-semibold', diff > 0 ? 'text-good' : diff < 0 ? 'text-bad' : '')}>{diff > 0 ? '+' : diff < 0 ? '−' : '±'}{fmt(Math.abs(diff), ex.kind === 'weight' ? 1 : 0)} {metricUnit(ex.kind)} vs {fmtShort(prev!.date)}</span> : <span>First time</span>}
+                    <span>{ex.kind === 'weight' ? `Volume ${fmt(exVolume(ex))} kg` : `${ex.sets.length} ${ex.sets.length === 1 ? 'set' : 'sets'}`}{countedSets(ex).length < ex.sets.length ? ` · ${ex.sets.length - countedSets(ex).length} without reps, not counted` : ''}</span>
+                    {diff != null ? <span className={cn('font-semibold', diff > 0 ? 'text-good' : diff < 0 ? 'text-bad' : '')}>{diff > 0 ? '+' : diff < 0 ? '−' : '±'}{fmt(Math.abs(diff), ex.kind === 'weight' ? 1 : 0)} {metricUnit(ex.kind)} vs {fmtShort(prev!.date)}</span> : prev || !Number.isFinite(m) ? null : <span>First time</span>}
                   </div>
                 </li>
               );
@@ -273,9 +273,15 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
 function SetText({ kind, st }: { kind: Session['exercises'][number]['kind']; st: Session['exercises'][number]['sets'][number] }) {
   const u = (t: string) => <span className="font-sans text-xs font-medium text-muted">{t}</span>;
   const kg = st.kg != null ? fmtKg(st.kg) : null;
-  if (kind === 'weight') return <>{kg ?? 0}{u(' kg')} <span className="text-muted">×</span> {st.reps}{u(st.reps === 1 ? ' rep' : ' reps')}</>;
-  if (kind === 'hold') return <>{st.sec}{u(' s')}{kg ? <> {u('+')}{kg}{u(' kg')}</> : null}</>;
-  return <>{st.reps}{u(st.reps === 1 ? ' rep' : ' reps')}{kg ? <> {u('+')}{kg}{u(' kg')}</> : null}</>;
+  const plus = kg && st.kg ? <> {u('+')}{kg}{u(' kg')}</> : null;
+  const count = st.noReps ? <><abbr title="Reps not recorded" className="no-underline">x</abbr>{u(' not recorded')}</>
+    : kind === 'hold' ? <>{st.sec}{u(' s')}</> : <>{st.reps}{u(st.reps === 1 ? ' rep' : ' reps')}</>;
+  return (
+    <>
+      {kind === 'weight' ? (kg || !st.noReps ? <>{kg ?? 0}{u(' kg')} <span className="text-muted">×</span> </> : null) : null}{count}{kind === 'weight' ? null : plus}
+      {st.toFailure ? <Badge className="ml-2 h-5 px-1.5 align-middle"><abbr title="Taken to failure" className="no-underline">F</abbr></Badge> : null}
+    </>
+  );
 }
 
 /* ---------- progress ---------- */
@@ -389,7 +395,7 @@ function ExerciseDetail({ name }: { name: string }) {
       <PageHeader back="/train/exercises" kicker={`${MUSCLE_LABEL[info.muscle]} · ${EQUIPMENT_LABEL[info.equipment]}`}
         title={<span className="flex items-center gap-3"><ExerciseIcon name={display} kind={kind} size={52} /><span className="truncate">{display}</span></span>} />
       {!rec ? (
-        <Card><CardBody className="pt-4"><EmptyState icon={<Dumbbell />} title="Not logged yet">Add it to a workout and your records and progress show up here.</EmptyState></CardBody></Card>
+        <Card><CardBody className="pt-4"><EmptyState icon={<Dumbbell />} title={hist.length ? 'No numbers yet' : 'Not logged yet'}>{hist.length ? `Last done ${fmtDay(hist[hist.length - 1]!.date)}, reps not recorded.` : 'Add it to a workout and your records and progress show up here.'}</EmptyState></CardBody></Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-12">

@@ -1,4 +1,4 @@
-import type { DataFiles, FileName, HealthWorkout, Op } from './types';
+import type { DataFiles, FileName, HealthDay, HealthWorkout, Op, ShortcutDay } from './types';
 import { mergeWorkouts } from './workout';
 
 export const FILES: FileName[] = ['food', 'training', 'body', 'activities', 'health', 'settings'];
@@ -33,7 +33,15 @@ export function applyOps<T extends Record<string, unknown>>(data: T, ops: Op[]):
     } else if (op.t === 'set') {
       d[op.k] = op.v;
     } else if (op.t === 'health') {
-      const days = Object.assign((d.days as Record<string, unknown>) ?? {}, op.days);
+      const days = (d.days as Record<string, HealthDay> | undefined) ?? {};
+      const shortcut = (d.shortcut as Record<string, ShortcutDay> | undefined) ?? {};
+      for (const [date, day] of Object.entries(op.days)) {
+        // The import wins; what only the Shortcut had (say, a night) stays until an import brings it.
+        const left = (shortcut[date]?.keys ?? []).filter(k => day[k] == null && days[date]?.[k] != null && !(k.startsWith('sleep') && day.sleepH != null));
+        days[date] = { ...Object.fromEntries(left.map(k => [k, days[date]![k]])), ...day };
+        if (left.length) shortcut[date] = { ...shortcut[date], keys: left }; else delete shortcut[date];
+      }
+      if (d.shortcut) d.shortcut = shortcut;
       d.days = Object.fromEntries(Object.entries(days).sort());
       // Matched by id (type + start in UTC), so the same run exported with another UTC offset is one row.
       d.workouts = mergeWorkouts((d.workouts as HealthWorkout[] | undefined) ?? [], op.workouts);

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useData, useDraft, useToday } from '@/app/store';
 import {
-  fmtSet, overload, prFlags, routines, sessionPrCount, sessionSets, sessionVolume, sum, watchStrength, weekStreak, weeklyTraining,
+  countedSets, fmtSet, overload, prFlags, routines, sessionPrCount, sessionSets, sessionVolume, sum, watchStrength, weekStreak, weeklyTraining,
 } from '@/core/calc';
 import { fmtClock, fmtRelative, fmtShort } from '@/core/dates';
 import { exerciseInfo, MUSCLE_LABEL } from '@/core/exercises';
@@ -18,7 +18,7 @@ import { useStartWorkout } from './start';
 
 export const fmtMin = (m: number | null | undefined) => (m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 export const fmtVolume = (kg: number) => (kg >= 10000 ? `${fmt(kg / 1000, 1)} t` : `${fmt(kg)} kg`);
-const sessionReps = (s: Session) => sum(s.exercises.flatMap(e => e.sets.map(st => st.reps ?? 0)));
+const sessionReps = (s: Session) => sum(s.exercises.flatMap(e => countedSets(e).map(st => st.reps ?? 0)));
 
 export { useStartWorkout } from './start';
 
@@ -193,13 +193,15 @@ export function SessionCard({ s, flags, active, compact }: { s: Session; flags?:
         </div>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
       </div>
-      <dl className="flex items-end gap-6">
-        <div><dd className="num text-[18px] leading-tight font-semibold">{sessionSets(s)}</dd><dt className="text-[12px] text-muted">Sets</dt></div>
+      <div className="flex items-end gap-6">
+        <dl className="flex items-end gap-6">
+        <div className="flex flex-col-reverse"><dt className="text-[12px] text-muted">Sets</dt><dd className="num text-[18px] leading-tight font-semibold">{sessionSets(s)}</dd></div>
         {vol
-          ? <div><dd className="num text-[18px] leading-tight font-semibold">{fmt(vol)}<span className="text-[12px] font-normal text-muted"> kg</span></dd><dt className="text-[12px] text-muted">Volume</dt></div>
-          : <div><dd className="num text-[18px] leading-tight font-semibold">{fmt(sessionReps(s))}<span className="text-[12px] font-normal text-muted"> reps</span></dd><dt className="text-[12px] text-muted">Bodyweight</dt></div>}
+          ? <div className="flex flex-col-reverse"><dt className="text-[12px] text-muted">Volume</dt><dd className="num text-[18px] leading-tight font-semibold">{fmt(vol)}<span className="text-[12px] font-normal text-muted"> kg</span></dd></div>
+          : <div className="flex flex-col-reverse"><dt className="text-[12px] text-muted">Bodyweight</dt><dd className="num text-[18px] leading-tight font-semibold">{fmt(sessionReps(s))}<span className="text-[12px] font-normal text-muted"> reps</span></dd></div>}
+        </dl>
         <div className="ml-auto self-center">{prs ? <Pill tone="accent"><Trophy aria-hidden className="size-3" /> {prs} {prs === 1 ? 'record' : 'records'}</Pill> : null}</div>
-      </dl>
+      </div>
     </Link>
   );
 }

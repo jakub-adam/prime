@@ -20,8 +20,8 @@ export const CSV_DATASETS: CsvDataset[] = [
   },
   {
     key: 'sets', label: 'Training sets', count: d => d.training.sessions.reduce((n, s) => n + s.exercises.reduce((k, e) => k + e.sets.length, 0), 0),
-    build: d => toCsv(['session_id', 'date', 'session', 'exercise', 'kind', 'set', 'reps', 'kg', 'sec'],
-      d.training.sessions.flatMap(s => s.exercises.flatMap(e => e.sets.map((st, i) => [s.id, s.date, s.name, e.name, e.kind, i + 1, st.reps, st.kg, st.sec])))),
+    build: d => toCsv(['session_id', 'date', 'session', 'exercise', 'kind', 'set', 'reps', 'kg', 'sec', 'no_reps', 'to_failure'],
+      d.training.sessions.flatMap(s => s.exercises.flatMap(e => e.sets.map((st, i) => [s.id, s.date, s.name, e.name, e.kind, i + 1, st.reps, st.kg, st.sec, st.noReps ? 1 : '', st.toFailure ? 1 : ''])))),
   },
   {
     key: 'weighins', label: 'Weigh-ins', count: d => d.body.weighins.length,

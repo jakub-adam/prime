@@ -115,7 +115,8 @@ export class SyncEngine {
     }
     const cache = readJSON<Cache>(this.kv, KEYS.cache);
     const liveCache = readJSON<{ live: LiveDay; sha: string }>(this.kv, KEYS.live);
-    if (liveCache?.live && !this.state.live) { this.liveSha = liveCache.sha; this.set({ live: liveCache.live }); }
+    // A copy parsed by an older version has no `unsourced` list; it is read again from the repo.
+    if (liveCache?.live?.unsourced && !this.state.live) { this.liveSha = liveCache.sha; this.set({ live: liveCache.live }); }
     if (cache && cache.data) {
       this.set({
         mode: 'github',

@@ -331,7 +331,18 @@ def main(src, dst):
     except (FileNotFoundError, json.JSONDecodeError):
         existing = {"days": {}, "workouts": []}
 
-    existing.setdefault("days", {}).update({d: days[d] for d in sorted(days)})
+    # The import wins; what only the iPhone Shortcut had (say, a night) stays (same as applyOps in the app).
+    existing.setdefault("days", {})
+    shortcut = existing.get("shortcut", {})
+    for d in sorted(days):
+        old = existing["days"].get(d, {})
+        left = [k for k in shortcut.get(d, {}).get("keys", []) if k not in days[d] and k in old
+                and not (k.startswith("sleep") and "sleepH" in days[d])]
+        existing["days"][d] = {**{k: old[k] for k in left}, **days[d]}
+        if left:
+            shortcut[d]["keys"] = left
+        else:
+            shortcut.pop(d, None)
     existing["workouts"] = merge_workouts(existing.get("workouts", []), workouts)
     existing["importedAt"] = datetime.now().astimezone().isoformat(timespec="seconds")
     existing["days"] = dict(sorted(existing["days"].items()))

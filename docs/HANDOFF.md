@@ -1,4 +1,23 @@
-# Handoff: Activity tab and detailed workout import
+# Handoff: Prime 3.0
+
+State as of 22 Dec 2026. Rules for working on it are in [CLAUDE.md](../CLAUDE.md).
+
+## Stage 1: true numbers
+
+| Area | Files |
+|---|---|
+| Saving Shortcut exports: `foldExport()`, all nights, larger source, partial days, averages without them | `src/core/live.ts` |
+| Script the data repo's workflow (`fold-inbox.yml`) runs; `--all` backfills from the git history | `tools/fold-inbox.mjs` |
+| A full import keeps what only the Shortcut had | `src/core/ops.ts`, `tools/import_health.py` |
+| `useSettledDays()`: use it for every average, best or lowest day; `useHealthDays()` is for showing values | `src/app/store.ts` |
+| "Since start" from the first logged weigh-in, honest readiness heading, set tags | `src/core/calc.ts` |
+| Taps for the Shortcut | `docs/SHORTCUT.md` |
+
+The workflow in `health-data` checks out `main` of this repo, so `live.ts` must stay free of runtime imports (plain Node loads it) and a change to the fold rules takes effect once it is on `main`.
+
+---
+
+# Earlier handoff: Activity tab and detailed workout import
 
 State as of 28 Oct 2026. What was built, where it lives, what is verified and what is still open.
 

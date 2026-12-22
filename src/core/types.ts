@@ -20,7 +20,13 @@ export type Meal = {
 };
 
 export type ExerciseKind = 'weight' | 'bw' | 'hold';
-export type SetEntry = { reps?: number; kg?: number; sec?: number };
+export type SetEntry = {
+  reps?: number; kg?: number; sec?: number;
+  /** "x": done, but the reps (or seconds) were not recorded. Shown, never counted in any stat. */
+  noReps?: boolean;
+  /** "F": taken to failure */
+  toFailure?: boolean;
+};
 export type Exercise = { name: string; kind: ExerciseKind; sets: SetEntry[] };
 export type Session = {
   id: string;
@@ -147,12 +153,19 @@ export type Settings = {
   [k: string]: unknown;
 };
 
+/** Which values of a day came from the iPhone Shortcut instead of a full import. */
+export type ShortcutDay = {
+  keys: string[];
+  /** when the day's totals were exported (ISO with the phone's offset); missing when only sleep was saved */
+  at?: string;
+};
+
 export type DataFiles = {
   food: { meals: Meal[]; [k: string]: unknown };
   training: { sessions: Session[]; [k: string]: unknown };
   body: { weighins: Weighin[]; measurements: Measurement[]; [k: string]: unknown };
   activities: { activities: Activity[]; [k: string]: unknown };
-  health: { days: Record<string, HealthDay>; workouts: HealthWorkout[]; importedAt?: string; [k: string]: unknown };
+  health: { days: Record<string, HealthDay>; workouts: HealthWorkout[]; importedAt?: string; shortcut?: Record<string, ShortcutDay>; [k: string]: unknown };
   settings: Settings;
 };
 export type FileName = keyof DataFiles;

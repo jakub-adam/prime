@@ -112,7 +112,7 @@ function Logger({ draft: d }: { draft: Draft }) {
   const elapsed = d.startedAt ? Math.max(0, Math.floor((now - d.startedAt) / 1000)) : null;
   const stats = useMemo(() => {
     let volume = 0, sets = 0;
-    for (const ex of d.exercises) for (const st of ex.sets) if (st.done) { sets++; volume += setVolume(ex.kind, st); }
+    for (const ex of d.exercises) for (const st of ex.sets) if (st.done && (!st.noReps || hasValue(ex.kind, st))) { sets++; volume += setVolume(ex.kind, st); }
     return { volume, sets };
   }, [d]);
 
@@ -206,7 +206,7 @@ function Logger({ draft: d }: { draft: Draft }) {
 function FinishSheet({ open, onOpenChange, d, elapsed, stats, onSave }: {
   open: boolean; onOpenChange: (o: boolean) => void; d: Draft; elapsed: number | null; stats: { volume: number; sets: number }; onSave: () => void;
 }) {
-  const filled = d.exercises.reduce((n, ex) => n + ex.sets.filter(st => hasValue(ex.kind, st)).length, 0);
+  const filled = d.exercises.reduce((n, ex) => n + ex.sets.filter(st => st.noReps || hasValue(ex.kind, st)).length, 0);
   const notDone = d.exercises.reduce((n, ex) => n + ex.sets.filter(st => hasValue(ex.kind, st) && !st.done).length, 0);
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={d.id ? 'Save changes?' : 'Finish workout?'}
