@@ -127,7 +127,8 @@ test('the token goes to Credential Manager, and an unsaved edit survives a crash
 });
 
 test('starts with Windows, and both switches last', async () => {
-  const entry = () => ps(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').Prime`);
+  // for this user; as administrator, which GitHub's machine is, for the whole PC
+  const entry = () => ps(`'HKCU:','HKLM:' | ForEach-Object { (Get-ItemProperty "$_\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -ErrorAction SilentlyContinue).Prime }; exit 0`);
   let page = await start();
   expect(entry()).toContain('--autostart');
   await go(page, '/settings');
