@@ -119,7 +119,7 @@ export function HealthCard({ k, className }: { k: MetricKey; className?: string 
   const context = [
     s.doubled ? OVERLAP_NOTE : s.until ? `Partial, until ${s.until}` : null,
     s.range ? `Today ${s.range}` : !s.exact && s.isToday && k === 'hrAvg' ? 'Average today' : null,
-    s.weekAvg != null ? `7-day avg ${avgF.value}${avgF.unit && k !== 'stress' ? ` ${avgF.unit}` : ''}` : null,
+    s.weekAvg != null ? `7-day avg ${avgF.value}` : null,
   ].filter(Boolean);
   return (
     <Link
@@ -214,7 +214,7 @@ export function WeightCard({ className }: { className?: string }) {
       </div>
       <div className="mt-auto flex items-end justify-between gap-3 pt-3">
         <div className="min-w-0 text-[12px] leading-snug text-muted">
-          {now ? <div className="truncate">7-day avg {fmt(now, 1)} kg</div> : null}
+          {now ? <div className="truncate">7-day avg {fmt(now, 1)}</div> : null}
           {now && prev ? <div className={cn('truncate', now - prev <= 0 ? 'text-good' : 'text-bad')}>{signed(now - prev)} kg vs last week</div> : null}
         </div>
         <Sparkline values={ws.slice(-14).map(p => p.kg)} color="body" className="h-7 w-16 shrink-0 @[13.5rem]:w-20" />

@@ -35,9 +35,11 @@ export function DayPicker({ base, className }: { base: '/day' | '/health/day'; c
   const nav = useNavigate();
   const [v, setV] = useState('');
   return (
-    <form className={cn('flex items-center gap-2', className)} onSubmit={e => { e.preventDefault(); if (dateRe.test(v)) nav(`${base}/${v}`); }}>
+    <form className={cn('relative flex items-center gap-2', className)} onSubmit={e => { e.preventDefault(); if (dateRe.test(v)) nav(`${base}/${v}`); }}>
       <label className="sr-only" htmlFor="day-pick">Go to day</label>
       <Input id="day-pick" type="date" max={today} value={v} onChange={e => { setV(e.target.value); if (dateRe.test(e.target.value)) nav(`${base}/${e.target.value}`); }} className="w-[11.5rem]" />
+      {/* iOS shows nothing in an empty date field */}
+      {v ? null : <span aria-hidden className="pointer-events-none absolute left-3 hidden text-muted supports-[-webkit-touch-callout:none]:block">Pick a day</span>}
     </form>
   );
 }
