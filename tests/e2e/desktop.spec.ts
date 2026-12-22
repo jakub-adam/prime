@@ -15,19 +15,19 @@ const gh = new MockGitHub(fixtures());
 let browser: Browser | undefined;
 let offline = false;
 
+/** $h is Prime's own window, also while it is hidden */
+const win = `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c,string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,int m,int w,int l); [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int t,bool r); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,int[] r);'; $h=[U.W]::FindWindow([NullString]::Value,'Prime'); `;
 const ps = (cmd: string) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' }).trim();
 const run = (args: string[] = []) => spawn(EXE, args, { detached: true, stdio: 'ignore' }).unref();
 const copies = () => +ps('@(Get-Process prime -ErrorAction SilentlyContinue).Count');
-/** a hidden window has no main window handle */
-const visible = () => ps('(Get-Process prime).MainWindowHandle') !== '0';
-const close = () => ps('(Get-Process prime).CloseMainWindow()');
+const close = () => ps(`${win}[void][U.W]::PostMessage($h,0x10,0,0)`);
+const visible = () => ps(`${win}[U.W]::IsWindowVisible($h)`) === 'True';
 const kill = async () => {
   await browser?.close().catch(() => {});
   ps('Stop-Process -Name prime -Force -ErrorAction SilentlyContinue; exit 0');
   await expect.poll(copies).toBe(0);
 };
-const user32 = `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int t,bool r); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,int[] r);'; $h=(Get-Process prime).MainWindowHandle; `;
-const place = () => ps(`${user32}$r=New-Object int[] 4; [void][U.W]::GetWindowRect($h,$r); $r -join ','`);
+const place = () => ps(`${win}$r=New-Object int[] 4; [void][U.W]::GetWindowRect($h,$r); $r -join ','`);
 const screen = (name: string) => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save((Join-Path (Get-Location) 'test-results/${name}.png'))`);
 
 async function start(args: string[] = []): Promise<Page> {
@@ -71,7 +71,7 @@ test('opens a dashboard window that behaves like a program', async () => {
 test('closing keeps it in the tray, opening again shows it where it was', async () => {
   let page = await start();
   await expect.poll(visible).toBe(true);
-  ps(`${user32}[void][U.W]::MoveWindow($h,40,30,900,640,$true)`);
+  ps(`${win}[void][U.W]::MoveWindow($h,40,30,900,640,$true)`);
   const before = place();
   close();
   await expect.poll(visible).toBe(false);
