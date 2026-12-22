@@ -44,9 +44,16 @@ jobs:
           path: Prime.ipa
       - name: Start the simulators
         run: |
-          rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
-          echo "SMALL=$(xcrun simctl create small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$rt")" >> "$GITHUB_ENV"
-          echo "LARGE=$(xcrun simctl create large 'iPhone 18 Pro Max' "$rt")" >> "$GITHUB_ENV"
+          # A fresh Mac sometimes needs a while before the simulator system accepts devices
+          make() {
+            for _ in $(seq 24); do
+              rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
+              xcrun simctl create "$1" "$2" "$rt" && return; sleep 5
+            done
+            xcrun simctl list runtimes >&2; return 1
+          }
+          small=$(make small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation); large=$(make large 'iPhone 18 Pro Max')
+          echo "SMALL=$small" >> "$GITHUB_ENV"; echo "LARGE=$large" >> "$GITHUB_ENV"
           for d in small large; do xcrun simctl boot $d; done
       - name: Test
         run: |
@@ -61,10 +68,10 @@ jobs:
             xcrun simctl status_bar $d override --time 9:41 --batteryState charged --batteryLevel 100
           done
           t() { # t <simulator> <test> <name for its screenshots>
-            local id=$LARGE; [ "$1" = small ] && id=$SMALL
+            local id=$LARGE start=$SECONDS; [ "$1" = small ] && id=$SMALL
             env TEST_RUNNER_OUT="$PWD/shots/$1-$3" TEST_RUNNER_NEW_WEB=0ddba11 xcodebuild test-without-building -xctestrun "$(ls "$PWD"/out/ui/Build/Products/*.xctestrun)" \
-              -destination "id=$id" -only-testing:UITests/UITests/$2 > "log-$1-$2-$3.txt" 2>&1 && echo "ok    $1 $2 $3" && return
-            echo "FAIL  $1 $2 $3"; grep -E "error:|failed|Failing" "log-$1-$2-$3.txt" | head -12; touch failed
+              -destination "id=$id" -only-testing:UITests/UITests/$2 > "log-$1-$2-$3.txt" 2>&1 && echo "ok    $1 $2 $3 $((SECONDS-start)) s" && return
+            echo "FAIL  $1 $2 $3 $((SECONDS-start)) s"; grep -E "error:|failed|Failing" "log-$1-$2-$3.txt" | head -12; touch failed
           }
           both() { t small "$@" & a=$!; t large "$@" & wait $a $!; }
           both testTabs light
@@ -88,4 +95,6 @@ jobs:
         if: always()
         with:
           name: iphone-screenshots
-          path: shots
+          path: |
+            shots
+            log-*.txt
