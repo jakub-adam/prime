@@ -132,7 +132,7 @@ test('starts with Windows, and both switches last', async () => {
   let page = await start();
   expect(entry()).toContain('--autostart');
   await go(page, '/settings');
-  const pick = (name: string, value: string) => page.getByRole('group', { name }).getByRole('radio', { name: value }).click();
+  const pick = (name: string, value: string) => page.getByRole('radiogroup', { name }).getByRole('radio', { name: value }).click();
   await page.locator('#windows').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/window-settings.png' });
   await pick('Start hidden in the tray', 'On');
