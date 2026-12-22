@@ -23,6 +23,12 @@ final class UITests: XCTestCase {
         return links.element(boundBy: max(0, links.count - 1))
     }
 
+    /// Taps the middle of an element. `tap()` first asks the page where to tap, and with a fixed bar it sometimes gets no answer.
+    func press(_ element: XCUIElement) {
+        XCTAssert(element.waitForExistence(timeout: 10), "\(element) is missing")
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
     func heading(_ name: String) -> XCUIElement {
         app.webViews.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
     }
@@ -45,7 +51,7 @@ final class UITests: XCTestCase {
 
     func type(_ value: String, into field: XCUIElement) {
         bringUp(field)
-        field.tap()
+        press(field)
         let old = field.value as? String ?? ""
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
     }
@@ -60,14 +66,14 @@ final class UITests: XCTestCase {
     func testTabs() throws {
         open()
         for name in ["Today", "Food", "Train", "Activity", "Health"] {
-            tab(name).tap()
+            press(tab(name))
             sleep(2)
             try shot("\(name.lowercased())-1")
             app.swipeUp()
             sleep(1)
             try shot("\(name.lowercased())-2")
         }
-        app.webViews.links["Settings"].firstMatch.tap()
+        press(app.webViews.links["Settings"].firstMatch)
         sleep(2)
         try shot("settings")
         swipeBack()
@@ -76,22 +82,22 @@ final class UITests: XCTestCase {
 
     func testForms() throws {
         open()
-        tab("Food").tap()
-        app.webViews.buttons["Log meal"].firstMatch.tap()
+        press(tab("Food"))
+        press(app.webViews.buttons["Log meal"].firstMatch)
         sleep(1)
         try shot("sheet")
-        app.webViews.textFields.firstMatch.tap()
+        press(app.webViews.textFields.firstMatch)
         sleep(2)
         XCTAssert(app.keyboards.firstMatch.exists)
         try shot("sheet-keyboard")
         app.terminate()
 
         open()
-        app.webViews.links["Settings"].firstMatch.tap()
+        press(app.webViews.links["Settings"].firstMatch)
         let share = app.webViews.buttons["Share JSON backup"].firstMatch
         XCTAssert(share.waitForExistence(timeout: 10))
         bringUp(share)
-        share.tap()
+        press(share)
         sleep(3)
         try shot("share")
         XCTAssert(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists, "No share sheet")
@@ -99,7 +105,7 @@ final class UITests: XCTestCase {
 
     func testConnect() throws {
         open()
-        app.webViews.links["Settings"].firstMatch.tap()
+        press(app.webViews.links["Settings"].firstMatch)
         XCTAssert(app.webViews.secureTextFields.firstMatch.waitForExistence(timeout: 10))
         type("test-owner", into: app.webViews.textFields["GitHub user"])
         type("test-data", into: app.webViews.textFields["Data repo"])
@@ -109,7 +115,7 @@ final class UITests: XCTestCase {
         server("offline")
         let build = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == 'Build'")).firstMatch
         bringUp(build)
-        build.tap()
+        press(build)
         sleep(2)
         try shot("offline")
         app.terminate()
@@ -118,7 +124,7 @@ final class UITests: XCTestCase {
     /// After installing over it and closing it: token and unsaved edit are still there, and the edit is sent once there is a connection.
     func testKept() throws {
         open()
-        app.webViews.links["Settings"].firstMatch.tap()
+        press(app.webViews.links["Settings"].firstMatch)
         XCTAssert(text("Token saved on this device").waitForExistence(timeout: 10), "The token is gone")
         XCTAssert(text("saved change").waitForExistence(timeout: 5) || text("not saved").exists || text("Retry saving").exists || app.webViews.buttons["Retry saving now"].exists, "The unsaved edit is gone")
         try shot("kept")
@@ -131,7 +137,7 @@ final class UITests: XCTestCase {
     }
 
     func checkWeb(_ version: String) {
-        app.webViews.links["Settings"].firstMatch.tap()
+        press(app.webViews.links["Settings"].firstMatch)
         XCTAssert(text(version).waitForExistence(timeout: 10), "\(version) is not running")
     }
 

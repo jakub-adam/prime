@@ -185,6 +185,11 @@
   input[type='number'] { -moz-appearance: textfield; }
   input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   ::selection { background: var(--accent-soft); }
+  /* iOS makes date and time fields as wide as it likes and centres the text, unless they lose their own look. */
+  @supports (-webkit-touch-callout: none) {
+    input:is([type='date'], [type='time']) { -webkit-appearance: none; }
+    input::-webkit-date-and-time-value { text-align: left; }
+  }
   /* Fingers need 44 px. Small controls keep their size and get a taller area that reacts. */
   @media (pointer: coarse) {
     button, summary, .tap { position: relative; }

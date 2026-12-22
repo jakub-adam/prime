@@ -310,7 +310,7 @@ function TrendCard({ date, onOpenDay }: { date: string; onOpenDay: (d: string) =
           {stat(view === 'day' ? '14-day average' : '6-week average', fmt(a), m.unit)}
           {target != null ? stat('Target', fmt(target), m.unit) : stat('Highest', logged.length ? fmt(Math.max(...logged.map(r => r[metric] ?? 0))) : '–', m.unit)}
           {target != null
-            ? stat(metric === 'kcal' ? 'Within 10% of target' : 'Hit target', `${hit} / ${logged.length}`, view === 'day' ? 'days' : 'weeks')
+            ? stat(metric === 'kcal' ? 'Within 10%' : 'Hit target', `${hit}/${logged.length}`, view === 'day' ? 'days' : 'weeks')
             : stat(view === 'day' ? 'Days logged' : 'Weeks logged', `${logged.length} / ${rows.length}`, '')}
         </dl>
         <TimeChart
