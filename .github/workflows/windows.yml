@@ -5,7 +5,6 @@ name: Windows app
 on:
   push:
     tags: ['v*']
-    branches: [windows] # TEMP
   workflow_dispatch:
 
 permissions:
@@ -59,10 +58,6 @@ jobs:
         with:
           name: screenshots
           path: test-results
-      - uses: actions/upload-artifact@v4 # TEMP
-        with:
-          name: lock
-          path: src-tauri/Cargo.lock
 
   publish:
     needs: build
