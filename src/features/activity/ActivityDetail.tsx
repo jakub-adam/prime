@@ -1,4 +1,4 @@
-import { MapPinOff, Pencil, Trash2, TriangleAlert, Watch } from 'lucide-react';
+import { MapPinOff, Trash2, TriangleAlert, Watch } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { NotFound } from '@/app/NotFound';
@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Badge, Segmented, Skeleton } from '@/components/ui/misc';
 import { Confirm } from '@/components/ui/sheet';
-import { ActivitySheet } from '@/features/move/ActivitySheet';
 import { cn, fmt } from '@/lib/utils';
 import { findActivity, fmtClock, fmtPace, partOfDay, sportOf, visibleRoute } from './activity-data';
 import { PaceHrChart, SplitsTable, Stat, ZonesBar, type PaceHrRow } from './activity-ui';
@@ -49,7 +48,6 @@ export function ActivityDetail() {
   const dark = useResolvedTheme() === 'dark';
   const [metric, setMetric] = useState<RouteMetric>('pace');
   const [active, setActive] = useState<number | null>(null);
-  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const a = useMemo(() => findActivity(data, id), [data, id]);
   const w = a?.workout;
@@ -125,7 +123,6 @@ export function ActivityDetail() {
         kicker={<>{fmtLong(a.date)}{startMs != null ? ` · ${fmtClock(startMs)}` : ''} · {fmtRelative(a.date, today)}</>}
         title={title}
         actions={logged ? <>
-          <Button variant="secondary" onClick={() => setEditing(true)}><Pencil /> Edit</Button>
           <Button variant="danger-ghost" onClick={() => setDeleting(true)}><Trash2 /> Delete</Button>
         </> : w ? <Badge tone="lane"><Watch aria-hidden className="size-3.5" /> Apple Watch</Badge> : null} />
 
@@ -239,7 +236,6 @@ export function ActivityDetail() {
           ) : null}
         </div>
       </div>
-      {logged ? <ActivitySheet open={editing} onOpenChange={setEditing} activity={logged} /> : null}
       <Confirm open={deleting} onOpenChange={setDeleting} title="Delete this activity?" description={`${a.type} on ${fmtLong(a.date)}.`}
         onConfirm={() => { engine.commit('activities', [{ t: 'remove', c: 'activities', id: a.id }], 'Activity deleted'); nav('/activity', { replace: true }); }} />
     </div>

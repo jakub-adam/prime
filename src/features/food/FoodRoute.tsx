@@ -12,7 +12,7 @@ import { EmptyState, PageHeader } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
-import { Segmented } from '@/components/ui/misc';
+import { Badge, Segmented } from '@/components/ui/misc';
 import { Confirm } from '@/components/ui/sheet';
 import { NotFound } from '@/app/NotFound';
 import { cn, fmt, signed } from '@/lib/utils';
@@ -185,7 +185,7 @@ function MealRow({ m, open, onToggle }: { m: Meal; open: boolean; onToggle: () =
     <li className="border-t border-line first:border-t-0">
       <button type="button" aria-expanded={open} onClick={onToggle} className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-surface-2">
         <span className="num w-10 shrink-0 text-[12px] text-muted">{m.time || '—'}</span>
-        <span className="min-w-0 flex-1 truncate font-medium">{m.meal}{list.length ? <span className="ml-2 text-[12px] font-normal text-muted">{list.length} {list.length === 1 ? 'item' : 'items'}</span> : null}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{m.meal}{m.est ? <Badge className="ml-2 h-5 px-1.5"><abbr title="Estimated, not weighed" className="no-underline">est.</abbr></Badge> : null}{list.length ? <span className="ml-2 text-[12px] font-normal text-muted">{list.length} {list.length === 1 ? 'item' : 'items'}</span> : null}</span>
         <span className="num shrink-0 text-right"><span className="font-semibold">{fmt(+m.kcal)}</span><span className="text-[12px] text-muted"> kcal</span></span>
         <ChevronDown aria-hidden className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} />
         <span className="flex w-full flex-wrap gap-1.5 pl-[3.25rem]">
@@ -200,6 +200,7 @@ function MealRow({ m, open, onToggle }: { m: Meal; open: boolean; onToggle: () =
             </ul>
           ) : <p className="mb-3 text-[13px] text-muted">No ingredients written down for this meal.</p>}
           <NutritionTable m={m} />
+          {m.note ? <p className="mt-3 text-[13px] whitespace-pre-line text-muted">{m.note}</p> : null}
           {/_chat_/.test(m.id) ? <p className="mt-2 text-[12px] text-muted">Added by the nightly meal-chat task.</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setEditing(true)}><Pencil /> Edit</Button>

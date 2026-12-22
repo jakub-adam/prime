@@ -1,280 +1,239 @@
-import { Play, Plus } from 'lucide-react';
+import { ChevronRight, Plus, Scale, UtensilsCrossed } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
-import { useData, useDraft, useGoals, useHealthDays, useSettledDays, useToday } from '@/app/store';
-import { dayTotals, mealsOn, METRICS, readinessCaption, sessionSets, STRESS_LABEL, stressFor, stressLevel, weekStreak, weekStrip, type MetricKey } from '@/core/calc';
-import { fmtClock, fmtDow, fmtLong, mondayOf } from '@/core/dates';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useData, useGoals, useHealthDays, useToday } from '@/app/store';
+import { dayTotals, weightSeries } from '@/core/calc';
+import { fmtDay, fmtDom, fmtDow, fmtLong, fmtRelative, fmtShort, range } from '@/core/dates';
+import { foodWeeks, PHASE_LABEL, primeRows, rangeDays, recovery, VERDICT_LABEL, weightWaist, type RangeKey, type Verdict } from '@/core/home';
 import { PageHeader } from '@/components/common';
+import { PlotStack } from '@/components/plot';
 import { Button } from '@/components/ui/button';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { Badge, Segmented } from '@/components/ui/misc';
+import { useIsDesktop } from '@/components/ui/sheet';
 import { WeighinSheet } from '@/features/body/sheets';
 import { MealSheet } from '@/features/food/MealSheet';
-import { formatReading, metricHref, OVERLAP_NOTE, shortLabel, useMetricSummary } from '@/features/health/health-ui';
-import { ActivitySheet } from '@/features/move/ActivitySheet';
-import { StartWorkoutSheet } from '@/features/train/StartWorkoutSheet';
-import { cn, fmt, signed } from '@/lib/utils';
+import { cn, fmt } from '@/lib/utils';
 
-/* Today is the daily action hub: how recovered you are, what you have eaten and moved, the workout
-   in hand, and the quickest way to log the next thing. Each number appears once; the full vitals
-   grid, charts and history live on their own tabs. */
+/* The first screen answers "how am I doing?": what is left of today, then weight and waist, food,
+   and recovery. Each graph is headed by the one sentence it adds up to, which links to its page. */
 
-const MoreLink = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className="text-[13px] font-medium text-accent-ink hover:underline hover:underline-offset-4">{children}</Link>;
+const RANGES: [RangeKey, string][] = [['4w', '4 weeks'], ['3m', '3 months'], ['all', 'All']];
+const TONE: Record<Verdict, 'good' | 'neutral' | 'warn'> = { on: 'good', steady: 'neutral', off: 'warn' };
+const hours = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 
-function Bar({ pct, color = 'var(--kcal)', className }: { pct: number; color?: string; className?: string }) {
-  return <div aria-hidden className={cn('h-1 overflow-hidden rounded-full bg-surface-3', className)}><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct * 100))}%`, background: color }} /></div>;
-}
-
-/* ---------- readiness: last night and this morning ---------- */
-function Figure({ label, value, unit, sub, tone, to }: { label: string; value: ReactNode; unit?: string; sub?: string; tone?: 'good' | 'bad'; to: string }) {
-  return (
-    <Link to={to} className="-m-1.5 block rounded-lg p-1.5 transition-colors hover:bg-surface-2">
-      <div className="text-[12px] text-muted">{label}</div>
-      <div className="mt-1.5 flex items-baseline gap-1"><span className="num text-[26px] leading-none font-semibold">{value}</span>{unit ? <span className="text-[12px] text-muted">{unit}</span> : null}</div>
-      {sub ? <div className={cn('mt-1.5 truncate text-[12px]', tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : 'text-muted')}>{sub}</div> : null}
+/* ---------- today ---------- */
+function Strip() {
+  const data = useData();
+  const g = useGoals();
+  const today = useToday();
+  const t = dayTotals(data.food.meals, today);
+  const w = useMemo(() => weightSeries(data).findLast(p => p.date <= today), [data, today]);
+  const left = (target: number, v: number) => (v > target ? 'over' : 'left');
+  const cell = (to: string, label: string, value: string, unit: string, sub: string) => (
+    <Link to={to} className="min-w-0 px-3 py-3 transition-colors first:pl-0 last:pr-0 hover:bg-surface-2 sm:px-5">
+      <span className="block truncate text-[12px] text-muted">{label}</span>
+      <span className="mt-1 block leading-none whitespace-nowrap"><span className="num text-[24px] font-semibold sm:text-[28px]">{value}</span><span className="text-[12px] text-muted"> {unit}</span></span>
+      <span className="num mt-1.5 block truncate text-[12px] text-muted">{sub}</span>
     </Link>
   );
-}
-
-function ReadinessCard({ className }: { className?: string }) {
-  const days = useHealthDays();
-  const today = useToday();
-  const g = useGoals();
-  const sleep = useMetricSummary('sleepH'), rest = useMetricSummary('restingHr'), hrv = useMetricSummary('hrv'), stress = useMetricSummary('stress');
-  const base = useMemo(() => (hrv.last ? stressFor(days, hrv.last) : null), [days, hrv.last]);
-  const sleepMin = sleep.value != null ? Math.round(sleep.value * 60) : null;
-  const restDelta = rest.value != null && rest.weekAvg != null ? Math.round(rest.value - rest.weekAvg) : null;
-  const hrvDelta = hrv.value != null && base?.hrv ? Math.round(hrv.value - base.hrv.mean) : null;
-  const notes = rest.last !== today || hrv.last !== today ? '' : [
-    hrvDelta != null ? (hrvDelta === 0 ? 'HRV is at your 4-week baseline' : `HRV is ${Math.abs(hrvDelta)} ms ${hrvDelta > 0 ? 'above' : 'below'} your 4-week baseline`) : null,
-    restDelta != null ? (restDelta === 0 ? 'resting heart rate matches your 7-day average' : `resting heart rate is ${Math.abs(restDelta)} bpm ${restDelta > 0 ? 'above' : 'below'} your 7-day average`) : null,
-  ].filter(Boolean).join(' and ');
-  const caption = readinessCaption([sleep.last, rest.last, hrv.last, stress.last], today);
-  const dated = (s: { last: string | null; when: string }, text: string) => (s.last === today ? text : s.when);
-  const any = sleep.last || rest.last || hrv.last || stress.last;
   return (
-    <Card className={cn('flex flex-col', className)} aria-labelledby="ready-h">
-      <CardHeader id="ready-h" title="Readiness" action={<span className="text-[12px] text-muted">{caption}</span>} />
-      <CardBody className="flex flex-1 flex-col gap-4">
-        {any ? (
-          <>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
-              <Figure to="/health/sleep" label="Sleep"
-                value={sleepMin != null ? <>{Math.floor(sleepMin / 60)}<span className="text-[12px] font-normal text-muted"> h </span>{String(sleepMin % 60).padStart(2, '0')}</> : '–'}
-                {...(sleepMin != null ? { unit: 'min', sub: sleep.last === today ? `Goal ${fmt(g.sleepGoalH, g.sleepGoalH % 1 ? 1 : 0)} h` : sleep.when, ...(sleep.last === today && sleepMin >= g.sleepGoalH * 60 ? { tone: 'good' as const } : {}) } : { sub: 'No data' })} />
-              <Figure to={metricHref('restingHr')} label="Resting heart rate" value={rest.value != null ? fmt(rest.value) : '–'} unit="bpm"
-                sub={restDelta != null ? dated(rest, `${signed(restDelta, 0)} vs 7-day average`) : rest.when || 'No data'} />
-              <Figure to={metricHref('hrv')} label="HRV" value={hrv.value != null ? fmt(hrv.value) : '–'} unit="ms"
-                sub={hrvDelta != null ? dated(hrv, `${signed(hrvDelta, 0)} vs 4-week baseline`) : hrv.when || 'No data'} {...(hrvDelta != null && hrvDelta !== 0 && hrv.last === today ? { tone: hrvDelta > 0 ? 'good' as const : 'bad' as const } : {})} />
-              <Figure to={metricHref('stress')} label="Stress" value={stress.value != null ? fmt(stress.value) : '–'}
-                sub={stress.value != null ? dated(stress, `${STRESS_LABEL[stressLevel(stress.value)]} · estimate`) : 'Needs HRV and resting HR'} />
-            </div>
-            {notes ? <p className="mt-auto border-t border-line pt-3 text-[13px] text-muted">{notes[0]!.toUpperCase() + notes.slice(1)}.</p> : null}
-          </>
-        ) : <p className="py-6 text-center text-sm text-muted">Sleep, resting heart rate and HRV appear here after the Apple Health Shortcut runs.</p>}
-      </CardBody>
-    </Card>
+    <section aria-label="Today so far" className="grid grid-cols-3 divide-x divide-line border-y border-line">
+      {cell('/food', `Calories ${left(g.kcal, t.kcal)}`, fmt(Math.abs(g.kcal - t.kcal)), 'kcal', `of ${fmt(g.kcal)}`)}
+      {cell('/food', `Protein ${left(g.protein, t.protein)}`, fmt(Math.abs(g.protein - t.protein)), 'g', `of ${fmt(g.protein)}`)}
+      {cell('/health/weight', 'Weight', w ? fmt(w.kg, 1) : '–', 'kg', w ? fmtRelative(w.date, today) : 'No weigh-in yet')}
+    </section>
   );
 }
 
-/* ---------- latest readings ---------- */
-function ReadingRow({ k }: { k: MetricKey }) {
-  const s = useMetricSummary(k);
-  if (!s.last) return null;
-  const f = formatReading(k, s.value);
+function AddMenu() {
+  const today = useToday();
+  const [sheet, setSheet] = useState<'meal' | 'weight' | null>(null);
+  const item = 'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-[15px] font-medium outline-none data-[highlighted]:bg-surface-2 [&_svg]:size-[18px] [&_svg]:text-muted';
   return (
-    <li>
-      <Link to={metricHref(k)} className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 transition-colors hover:bg-surface-2">
-        <span className="truncate text-sm">{shortLabel(k)}{!s.exact && s.isToday && k === 'hrAvg' ? <span className="text-muted"> · average</span> : null}</span>
-        <span className="flex shrink-0 items-baseline gap-1"><span className="num font-semibold">{f.value}</span><span className="text-[12px] text-muted">{f.unit || METRICS[k].unit}</span><span className="num w-[5.75rem] text-right text-[12px] text-muted">{s.when}</span></span>
+    <>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild><Button variant="primary" size="icon" className="rounded-full" aria-label="Add a meal or weigh-in"><Plus /></Button></DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-40 rounded-xl bg-surface p-1 shadow-pop">
+            <DropdownMenu.Item className={item} onSelect={() => setSheet('meal')}><UtensilsCrossed aria-hidden /> Meal</DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => setSheet('weight')}><Scale aria-hidden /> Weight</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <MealSheet open={sheet === 'meal'} onOpenChange={o => setSheet(o ? 'meal' : null)} date={today} />
+      <WeighinSheet open={sheet === 'weight'} onOpenChange={o => setSheet(o ? 'weight' : null)} />
+    </>
+  );
+}
+
+/* ---------- graphs ---------- */
+function Graph({ to, id, sentence, lead, aside, children, className }: { to: string; id: string; sentence: string; lead?: boolean; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <Card aria-labelledby={id} className={cn('flex flex-col px-4 pt-1.5 pb-2.5 sm:px-5', className)}>
+      <Link to={to} className="group mb-2 flex min-h-11 items-start gap-2 pt-2">
+        <h2 id={id} className={cn('min-w-0 flex-1 leading-snug font-semibold tracking-tight text-balance', lead ? 'text-[20px] lg:text-[24px]' : 'text-[16px]')}>{sentence.replace(/(\d) (?=\S)/g, '$1\u00a0')}</h2>
+        <ChevronRight aria-hidden className="mt-0.5 size-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
       </Link>
-    </li>
-  );
-}
-
-function LatestCard({ className }: { className?: string }) {
-  const data = useData();
-  const today = useToday();
-  const lastWeigh = useMemo(() => [...data.body.weighins].sort((a, b) => (a.date < b.date ? -1 : 1)).pop(), [data.body.weighins]);
-  return (
-    <Card className={className} aria-labelledby="latest-h">
-      <CardHeader id="latest-h" title="Latest readings" action={<MoreLink to="/health">All health data</MoreLink>} />
-      <CardBody className="pt-1 pb-3">
-        <ul className="divide-y divide-line">
-          {(['hrAvg', 'spo2', 'respiratoryRate', 'vo2max'] as MetricKey[]).map(k => <ReadingRow key={k} k={k} />)}
-          {lastWeigh ? (
-            <li>
-              <Link to="/health/weight" className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 transition-colors hover:bg-surface-2">
-                <span className="text-sm">Weight</span>
-                <span className="flex items-baseline gap-1"><span className="num font-semibold">{fmt(+lastWeigh.kg, 1)}</span><span className="text-[12px] text-muted">kg</span><span className="num w-[5.75rem] text-right text-[12px] text-muted">{lastWeigh.date === today ? 'Today' : fmtDow(lastWeigh.date) + ' ' + lastWeigh.date.slice(8).replace(/^0/, '')}</span></span>
-              </Link>
-            </li>
-          ) : null}
-        </ul>
-      </CardBody>
+      {aside}
+      {children}
     </Card>
   );
 }
 
-/* ---------- energy: eaten against target ---------- */
-function EnergyCard({ className }: { className?: string }) {
+function WeightGraph({ view, className }: { view: RangeKey; className?: string }) {
   const data = useData();
+  const today = useToday();
+  const { phase } = useGoals();
+  const nav = useNavigate();
+  const desktop = useIsDesktop();
+  const w = useMemo(() => weightWaist(data, today, view, phase), [data, today, view, phase]);
+  const last = (a: (number | null)[], i: number) => a.slice(0, i + 1).findLast(v => v != null) ?? null;
+  return (
+    <Graph to="/health/weight" id="weight-h" sentence={w.sentence} lead className={className}
+      aside={w.verdict ? <div className="-mt-1 mb-4"><Badge tone={TONE[w.verdict]}>{PHASE_LABEL[phase]}: {VERDICT_LABEL[w.verdict].toLowerCase()}</Badge></div> : null}>
+      <PlotStack days={w.days} onOpen={() => nav('/health/weight')} rules={w.waist.flatMap((v, i) => (v == null ? [] : [i]))}
+        panels={[
+          { id: 'weight', title: 'Weight', hint: '7-day average, dots are weigh-ins', height: desktop ? 280 : 190, minSpan: 2, big: true,
+            marks: [{ kind: 'dots', values: w.kg, color: 'lane' }, { kind: 'line', values: w.trend, color: 'lane' }],
+            read: i => {
+              const v = i == null ? w.trend[w.trend.length - 1] : w.trend[i], kg = i == null ? null : w.kg[i];
+              return { value: v == null ? '–' : fmt(v, 1), unit: 'kg', note: i == null ? 'now' : `${fmtDay(w.days[i]!)}${kg == null ? '' : `, weighed ${fmt(kg, 1)}`}` };
+            } },
+          { id: 'waist', title: 'Waist', height: desktop ? 110 : 84, minSpan: 2,
+            marks: [{ kind: 'points', values: w.waist, color: 'body', before: w.waistBefore }],
+            read: i => {
+              const v = i == null ? w.lastWaist?.cm : last(w.waist, i);
+              return { value: v == null ? '–' : fmt(v, v % 1 ? 1 : 0), unit: 'cm', note: i != null ? fmtDay(w.days[i]!) : w.lastWaist ? fmtShort(w.lastWaist.date) : 'Not measured yet' };
+            } },
+        ]} />
+    </Graph>
+  );
+}
+
+function FoodGraph({ view, className }: { view: RangeKey; className?: string }) {
+  const data = useData();
+  const today = useToday();
   const g = useGoals();
-  const today = useToday();
-  const tot = dayTotals(data.food.meals, today);
-  const meals = mealsOn(data.food.meals, today);
-  const left = g.kcal - tot.kcal;
-  const macro = (label: string, value: number | null, target: number | null, color: string) => (
-    <div className="min-w-0">
-      <div className="flex items-baseline justify-between gap-1 text-[12px] text-muted"><span>{label}</span><span className="num">{value == null ? '–' : target ? `${fmt(value)} / ${fmt(target)} g` : `${fmt(value)} g`}</span></div>
-      <Bar className="mt-2" color={color} pct={value == null ? 0 : target ? value / target : tot.kcal ? (value * (label === 'Fat' ? 9 : 4)) / tot.kcal : 0} />
-    </div>
-  );
+  const [open, setOpen] = useState<string | null>(null);
+  const f = useMemo(() => foodWeeks(data.food.meals, rangeDays(data, today, view), today, g), [data, today, view, g]);
+  const week = f.weeks.find(w => w.start === open);
+  const read = (k: 'kcal' | 'protein', unit: string) => (i: number | null) => {
+    const w = i == null ? week : f.weeks[i];
+    const v = w ? w[k] : f.all[k];
+    return { value: v == null ? '–' : fmt(v), unit, note: w ? `week of ${fmtShort(w.start)}` : 'a day' };
+  };
   return (
-    <Card className={cn('flex flex-col', className)} aria-labelledby="energy-h">
-      <CardHeader id="energy-h" title="Energy" action={<MoreLink to="/food">Food</MoreLink>} />
-      <CardBody className="flex flex-1 flex-col gap-4">
-        <div>
-          <div className="flex items-baseline justify-between gap-3">
-            <div><span className="num text-[30px] leading-none font-semibold">{fmt(tot.kcal)}</span><span className="text-[13px] text-muted"> / {fmt(g.kcal)} kcal</span></div>
-            <span className={cn('num text-[13px]', left < 0 ? 'font-medium text-bad' : 'text-muted')}>{left >= 0 ? `${fmt(left)} kcal left` : `${fmt(-left)} kcal over`}</span>
-          </div>
-          <div role="progressbar" aria-label="Calories" aria-valuemin={0} aria-valuemax={g.kcal} aria-valuenow={Math.round(tot.kcal)} aria-valuetext={`${fmt(tot.kcal)} of ${fmt(g.kcal)} kcal`}><Bar className="mt-3 h-1.5" pct={tot.kcal / g.kcal} /></div>
-        </div>
-        <div className="grid grid-cols-3 gap-4">
-          {macro('Protein', tot.protein, g.protein, 'var(--protein)')}
-          {macro('Carbs', tot.carbs, null, 'var(--carbs)')}
-          {macro('Fat', tot.fat, null, 'var(--fat)')}
-        </div>
-        {meals.length ? (
-          <ul className="mt-auto divide-y divide-line border-t border-line">
-            {meals.map(m => (
-              <li key={m.id}>
-                <Link to={`/food/meal/${encodeURIComponent(m.id)}`} className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-surface-2">
-                  <span className="num w-11 shrink-0 text-[12px] text-muted">{m.time || '—'}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm">{m.meal}</span>
-                  <span className="num shrink-0 font-semibold">{fmt(+m.kcal)}<span className="text-[12px] font-normal text-muted"> kcal</span></span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="mt-auto border-t border-line pt-3 text-[13px] text-muted">No meals logged yet today.</p>}
-      </CardBody>
-    </Card>
+    <Graph to="/food/trends" id="food-h" sentence={f.sentence} className={className}>
+      <PlotStack days={f.weeks.map(w => w.start)}
+        picks={{
+          picked: week ? f.weeks.indexOf(week) : null,
+          onPick: i => setOpen(o => (o === f.weeks[i]!.start ? null : f.weeks[i]!.start)),
+          label: i => { const w = f.weeks[i]!; return `Week of ${fmtShort(w.start)}: ${w.n ? `${fmt(w.kcal)} kcal and ${fmt(w.protein)} g protein a day` : 'nothing logged'}. Show its days`; },
+        }}
+        panels={[
+          { id: 'kcal', title: 'Calories, by week', height: 88, goal: g.kcal, marks: [{ kind: 'bars', values: f.weeks.map(w => w.kcal), color: 'track' }], read: read('kcal', 'kcal') },
+          { id: 'protein', title: 'Protein', height: 64, goal: g.protein, marks: [{ kind: 'bars', values: f.weeks.map(w => w.protein), color: 'lane' }], read: read('protein', 'g') },
+        ]} />
+      {week ? <WeekDays start={week.start} /> : null}
+    </Graph>
   );
 }
 
-/* ---------- training: the workout in hand and the week ---------- */
-function TrainingCard({ className }: { className?: string }) {
+/** The seven days behind one bar; each opens that day's meals. */
+function WeekDays({ start }: { start: string }) {
   const data = useData();
   const today = useToday();
-  const draft = useDraft();
-  const [picking, setPicking] = useState(false);
-  const week = useMemo(() => weekStrip(data, mondayOf(today), today), [data, today]);
-  const sessions = data.training.sessions.filter(s => s.date >= mondayOf(today) && s.date <= today);
-  const sets = sessions.reduce((n, s) => n + sessionSets(s), 0);
-  const streak = weekStreak(data.training.sessions, today);
-  const done = draft ? draft.exercises.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0) : 0;
-  const total = draft ? draft.exercises.reduce((n, e) => n + e.sets.length, 0) : 0;
   return (
-    <Card className={cn('flex flex-col', className)} aria-labelledby="training-h">
-      <CardHeader id="training-h" title="Training" action={<MoreLink to="/train">Train</MoreLink>} />
-      <CardBody className="flex flex-1 flex-col gap-4">
-        <div className="flex flex-col gap-3 rounded-[10px] bg-surface-2 p-3.5 shadow-card">
-          {draft ? (
-            <>
-              <div>
-                <div className="text-[12px] text-muted">Workout in progress</div>
-                <div className="truncate text-[15px] font-medium">{draft.name || 'Workout'}</div>
-                <div className="num text-[12px] text-muted">{draft.startedAt ? `Started ${fmtClock(draft.startedAt)} · ` : ''}{done} of {total} sets done</div>
-              </div>
-              <Button asChild variant="primary"><Link to="/train/log"><Play /> Resume workout</Link></Button>
-            </>
-          ) : (
-            <>
-              <div>
-                <div className="text-[12px] text-muted">{week.find(d => d.isToday)?.items.length ? 'Trained today' : 'Nothing logged today'}</div>
-                <div className="text-[15px] font-medium">{week.find(d => d.isToday)?.items.map(i => i.label).join(', ') || 'Start a workout'}</div>
-              </div>
-              <Button variant="primary" onClick={() => setPicking(true)}><Play /> Start workout</Button>
-            </>
-          )}
-        </div>
-        <ul className="grid grid-cols-7 gap-1.5 text-center" aria-label="This week">
-          {week.map(d => (
-            <li key={d.date}>
-              <Link to={`/day/${d.date}`}
-                className={cn('flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-lg bg-surface-2 shadow-card transition-colors hover:bg-surface-3', d.isToday && 'shadow-[0_0_0_1px_var(--accent)]')}>
-                <span className={cn('text-[11px]', d.isToday ? 'text-ink' : 'text-muted')}>{fmtDow(d.date)}</span>
-                <span className="num text-sm font-medium">{d.date.slice(8).replace(/^0/, '')}</span>
-                <span className="sr-only">{d.items.length ? d.items.map(i => i.label).join(', ') : 'nothing logged'}</span>
-                <span aria-hidden className={cn('size-1.5 rounded-full', d.items.length ? 'bg-ink' : 'bg-transparent')} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <p className="num mt-auto text-[12px] text-muted">This week: {sessions.length} {sessions.length === 1 ? 'workout' : 'workouts'} · {sets} sets{streak ? ` · ${streak}-week streak` : ''}</p>
-      </CardBody>
-      <StartWorkoutSheet open={picking} onOpenChange={setPicking} />
-    </Card>
+    <ul className="mt-3 grid grid-cols-7 border-t border-line pt-2 text-center" aria-label={`Days in the week of ${fmtShort(start)}`}>
+      {range(start, 7).map(d => {
+        const t = dayTotals(data.food.meals, d);
+        const inner = (
+          <>
+            <span className="text-[11px] text-muted">{fmtDow(d)} {fmtDom(d)}</span>
+            <span className="num text-[13px] font-semibold">{t.n ? fmt(t.kcal) : '–'}</span>
+            <span className="num text-[12px] text-accent-ink">{t.n ? `${fmt(t.protein)} g` : ''}</span>
+          </>
+        );
+        const cls = 'flex min-h-16 flex-col items-center justify-center rounded-lg';
+        return <li key={d}>{d <= today ? <Link to={`/food/${d}`} className={cn(cls, 'transition-colors hover:bg-surface-2')}>{inner}</Link> : <span className={cn(cls, 'opacity-60')}>{inner}</span>}</li>;
+      })}
+    </ul>
   );
 }
 
-/* ---------- movement so far today ---------- */
-function MovementCard({ className }: { className?: string }) {
+function RecoveryGraph({ view, className }: { view: RangeKey; className?: string }) {
+  const data = useData();
   const days = useHealthDays();
   const today = useToday();
   const g = useGoals();
-  const doubled = useSettledDays().doubled.length > 0;
-  const d = days[today];
-  const rows: [string, number | undefined, number, string, string][] = [
-    ['Move', d?.activeKcal, 500, 'kcal', '/health/metric/activeKcal'],
-    ['Exercise', d?.exerciseMin, 30, 'min', '/health/metric/exerciseMin'],
-    ['Steps', d?.steps, g.stepsGoal, '', '/health/metric/steps'],
-  ];
-  const extra = [d?.distanceKm != null ? `${fmt(d.distanceKm, 2)} km` : null, d?.flights != null ? `${fmt(d.flights)} flights climbed` : null].filter(Boolean).join(' · ');
+  const nav = useNavigate();
+  const r = useMemo(() => recovery(days, rangeDays(data, today, view), g.sleepGoalH), [data, days, today, view, g.sleepGoalH]);
+  const latest = (a: (number | null)[]) => a.findLast(v => v != null) ?? null;
+  const read = (a: (number | null)[], show: (v: number) => string, unit: string, note: string) => (at: number | null) => {
+    const i = at ?? (r.weekly ? a.findLastIndex(v => v != null) : -1);
+    const v = i < 0 ? latest(a) : a[i];
+    return { value: v == null ? '–' : show(v), unit, note: i < 0 ? note : r.weekly ? `week to ${fmtShort(r.days[i]!)}` : fmtDay(r.days[i]!) };
+  };
+  const when = (d: string | null, now = 'today') => (d === today ? now : d ? fmtRelative(d, today) : 'No data yet');
   return (
-    <Card className={cn('flex flex-col', className)} aria-labelledby="move-h">
-      <CardHeader id="move-h" title="Movement" action={<span className="text-[12px] text-muted">{d ? 'So far today' : 'No data yet today'}</span>} />
-      <CardBody className="flex flex-1 flex-col gap-4">
-        {rows.map(([label, v, goal, unit, to]) => (
-          <Link key={label} to={to} className="-m-1.5 block rounded-lg p-1.5 transition-colors hover:bg-surface-2">
-            <div className="flex items-baseline justify-between gap-2"><span className="text-[12px] text-muted">{label}</span><span className="num text-sm"><span className="font-semibold">{fmt(v)}</span><span className="text-[12px] text-muted"> / {fmt(goal)}{unit ? ` ${unit}` : ''}</span></span></div>
-            <Bar className="mt-2" pct={(v ?? 0) / goal} />
-          </Link>
+    <Graph to="/health/sleep" id="recovery-h" sentence={r.sentence} className={className}>
+      <PlotStack days={r.days} onOpen={() => nav('/health/sleep')}
+        panels={[
+          { id: 'sleep', title: r.weekly ? 'Sleep, weekly average' : 'Sleep, by night', height: 88, goal: g.sleepGoalH, marks: [{ kind: 'bars', values: r.sleep, color: 'sleep' }], read: read(r.sleep, hours, 'h', when(r.last[0]!, 'last night')) },
+          { id: 'rhr', title: 'Resting heart rate', hint: '7-day avg', height: 48, minSpan: 6, marks: [{ kind: 'line', values: r.restingHr, color: 'heart' }], read: read(r.restingHr, v => fmt(v), 'bpm', when(r.last[1]!)) },
+          { id: 'hrv', title: 'HRV', hint: '7-day avg', height: 48, minSpan: 10, marks: [{ kind: 'line', values: r.hrv, color: 'respiratory' }], read: read(r.hrv, v => fmt(v), 'ms', when(r.last[2]!)) },
+        ]} />
+    </Graph>
+  );
+}
+
+/* ---------- back to prime ---------- */
+function PrimeRow({ className }: { className?: string }) {
+  const sessions = useData().training.sessions;
+  const { prime } = useGoals();
+  const today = useToday();
+  const rows = useMemo(() => primeRows(sessions, prime, today), [sessions, prime, today]);
+  if (!rows.length) return null;
+  return (
+    <section aria-labelledby="prime-h" className={cn('rounded-card bg-surface px-4 py-3 shadow-card sm:px-5', className)}>
+      <h2 id="prime-h" className="text-[16px] font-semibold tracking-tight">Back to prime</h2>
+      <ul>
+        {rows.map(r => (
+          <li key={r.exercise}>
+            <Link to={`/train/exercise/${encodeURIComponent(r.exercise)}`} className="flex min-h-11 items-center gap-3">
+              <span className="min-w-0 truncate text-[14px]">{r.exercise}</span>
+              <span aria-hidden className="h-1.5 min-w-12 flex-1 overflow-hidden rounded-full bg-surface-3"><span className="block h-full rounded-full bg-lane" style={{ width: `${Math.min(100, (r.now / r.best) * 100)}%` }} /></span>
+              <span className="num shrink-0 text-[13px] text-muted"><span className="text-[17px] font-semibold text-ink">{fmt(r.now, r.now % 1 ? 1 : 0)}</span> of {fmt(r.best, r.best % 1 ? 1 : 0)}{r.kind === 'weight' ? ' kg' : r.kind === 'hold' ? ' s' : ''}</span>
+            </Link>
+          </li>
         ))}
-        {extra || doubled ? (
-          <div className="num mt-auto space-y-1 border-t border-line pt-3 text-[12px] text-muted">
-            {extra ? <p>{extra}</p> : null}
-            {doubled ? <p>Steps, distance and flights: {OVERLAP_NOTE}.</p> : null}
-          </div>
-        ) : null}
-      </CardBody>
-    </Card>
+      </ul>
+    </section>
   );
 }
 
 export function TodayPage() {
   const today = useToday();
-  const [sheet, setSheet] = useState<'meal' | 'weight' | 'activity' | null>(null);
+  const [params, setParams] = useSearchParams();
+  const view = RANGES.find(([k]) => k === params.get('range'))?.[0] ?? '4w';
   return (
-    <div>
-      <PageHeader kicker={fmtLong(today)} title="Today" actions={
-        <>
-          <Button onClick={() => setSheet('meal')}><Plus /> Meal</Button>
-          <Button onClick={() => setSheet('weight')}><Plus /> Weight</Button>
-          <Button onClick={() => setSheet('activity')}><Plus /> Activity</Button>
-        </>
-      } />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <ReadinessCard className="lg:col-span-7" />
-        <LatestCard className="max-lg:order-5 lg:col-span-5" />
-        <EnergyCard className="lg:col-span-5" />
-        <TrainingCard className="max-lg:order-first lg:col-span-4" />
-        <MovementCard className="lg:col-span-3" />
+    <div className="relative">
+      <PageHeader kicker={fmtLong(today)} title="Today" actions={<AddMenu />} className="flex-nowrap lg:mb-4" />
+      <Strip />
+      {/* On wide screens the switch sits beside the +, which leaves the height to the graphs. */}
+      <div className="my-4 lg:absolute lg:top-5 lg:right-15 lg:my-0">
+        <Segmented label="Time range for the graphs" value={view} options={RANGES} onChange={v => setParams(v === '4w' ? {} : { range: v }, { replace: true, preventScrollReset: true })} />
       </div>
-      <MealSheet open={sheet === 'meal'} onOpenChange={o => setSheet(o ? 'meal' : null)} date={today} />
-      <WeighinSheet open={sheet === 'weight'} onOpenChange={o => setSheet(o ? 'weight' : null)} />
-      <ActivitySheet open={sheet === 'activity'} onOpenChange={o => setSheet(o ? 'activity' : null)} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:mt-4 lg:grid-cols-12 lg:grid-rows-[auto_1fr]">
+        <WeightGraph view={view} className="lg:col-span-7" />
+        <div className="contents lg:col-span-5 lg:row-span-2 lg:flex lg:flex-col lg:gap-4">
+          <FoodGraph view={view} />
+          <RecoveryGraph view={view} />
+        </div>
+        <PrimeRow className="lg:col-span-7" />
+      </div>
     </div>
   );
 }

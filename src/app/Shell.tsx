@@ -131,7 +131,7 @@ function DemoBanner() {
 /* ---------- keyboard shortcuts (desktop) ---------- */
 const SHORTCUTS: [string, string][] = [
   ['g then t', 'Today'], ['g then f', 'Food'], ['g then r', 'Train'], ['g then a', 'Activity'], ['g then h', 'Health'], ['g then s', 'Settings'],
-  ['n', 'Log a meal'], ['w', 'Start or resume a workout'], ['← →', 'Previous or next day (Food and day pages)'], ['?', 'Show this list'],
+  ['n', 'Log a meal'], ['← →', 'Previous or next day (Food and day pages)'], ['?', 'Show this list'],
 ];
 
 function useShortcuts(onHelp: () => void) {
@@ -151,7 +151,6 @@ function useShortcuts(onHelp: () => void) {
       }
       if (k === 'g') { g = Date.now(); return; }
       if (k === 'n') { e.preventDefault(); nav('/food?log=1'); }
-      else if (k === 'w') { e.preventDefault(); nav('/train/log'); }
       else if (e.key === '?') { e.preventDefault(); onHelp(); }
     };
     window.addEventListener('keydown', onKey);

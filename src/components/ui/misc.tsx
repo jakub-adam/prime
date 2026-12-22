@@ -52,10 +52,3 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
   );
 }
 
-export function Separator({ className }: { className?: string }) {
-  return <hr className={cn('border-0 border-t border-line', className)} />;
-}
-
-export function VisuallyHidden({ children }: { children: ReactNode }) {
-  return <span className="sr-only">{children}</span>;
-}

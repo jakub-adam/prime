@@ -1,7 +1,7 @@
-/* App-wide state: the sync engine (data + GitHub), the in-progress workout draft and the theme. */
+/* App-wide state: the sync engine (data + GitHub), the current day and the theme. */
 import { useMemo, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
-import { goals, withStress, type Draft } from '@/core/calc';
+import { goals, withStress } from '@/core/calc';
 import { todayStr } from '@/core/dates';
 import { doubledKeys, mergeLive, partialDays, savedAt, settledDays } from '@/core/live';
 import { sampleData, sampleDetails, sampleLive } from '@/core/sample';
@@ -49,12 +49,6 @@ export function useSettledDays() {
   }, [health, live, days, today]);
 }
 
-/** Live status for the Today header: when the Shortcut last exported and whether a check is running. */
-export function useLive() {
-  const s = useSnapshot();
-  return { live: s.live, checking: s.liveChecking, checkedAt: s.liveCheckedAt, connected: s.mode === 'github' };
-}
-
 /* ---- following the Shortcut: it runs as Prime opens and commits a few seconds later, so check
    now and then every 15 s for 2 minutes while the app is in front ---- */
 let liveTimer: ReturnType<typeof setInterval> | undefined;
@@ -99,21 +93,6 @@ if (typeof window !== 'undefined') {
 }
 export function useNow() {
   return useSyncExternalStore(cb => { nowListeners.add(cb); return () => { nowListeners.delete(cb); }; }, () => nowMs);
-}
-
-/* ---- workout draft (prime.draft, same shape as v1) ---- */
-let draft: Draft | null = readJSON<Draft>(kv, KEYS.draft);
-const draftListeners = new Set<() => void>();
-export const drafts = {
-  get: () => draft,
-  set(d: Draft | null) {
-    draft = d ? { ...d } : null;
-    writeJSON(kv, KEYS.draft, draft);
-    draftListeners.forEach(fn => fn());
-  },
-};
-export function useDraft() {
-  return useSyncExternalStore(cb => { draftListeners.add(cb); return () => { draftListeners.delete(cb); }; }, drafts.get);
 }
 
 /* ---- theme (prime.theme: 'system' | 'light' | 'dark') ---- */

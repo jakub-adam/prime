@@ -6,14 +6,6 @@ import { collectErrors, ROUTES, setup, waitReady } from './harness';
 const WIDTHS = [360, 390, 768, 1024, 1440, 1920];
 const THEMES = ['light', 'dark'] as const;
 
-const draft = {
-  id: null, date: '2026-10-25', name: 'Lower A', notes: '',
-  exercises: [
-    { name: 'Hack squat', kind: 'weight', sets: [{ reps: '9', kg: '150', sec: '' }, { reps: '', kg: '', sec: '' }, { reps: '', kg: '', sec: '' }] },
-    { name: 'Romanian deadlift', kind: 'weight', sets: [{ reps: '', kg: '', sec: '' }, { reps: '', kg: '', sec: '' }, { reps: '', kg: '', sec: '' }] },
-  ],
-};
-
 
 const only = process.env.SHOTS_ONLY?.split(',');
 const widths = process.env.SHOTS_WIDTHS ? process.env.SHOTS_WIDTHS.split(',').map(Number) : WIDTHS;
@@ -24,7 +16,7 @@ for (const theme of THEMES) {
       test.setTimeout(240_000);
       const errors = await collectErrors(page);
       await page.setViewportSize({ width, height: width < 768 ? 800 : width < 1440 ? 900 : 1080 });
-      await setup(page, { theme, draft });
+      await setup(page, { theme });
       for (const [name, path] of ROUTES) {
         if (only && !only.includes(name)) continue;
         await page.goto(`/#${path}`);
@@ -48,9 +40,7 @@ for (const theme of THEMES) {
       await setup(page, { theme });
       const shots: [string, string, string][] = [
         ['sheet-meal', '/food', 'Log meal'],
-        ['sheet-workout', '/today', 'Start workout'],
         ['sheet-weighin', '/health/weight', 'Add weigh-in'],
-        ['sheet-activity', '/activity', 'Log'],
         ['sheet-import', '/health', 'Import'],
       ];
       for (const [name, path, button] of shots) {

@@ -216,7 +216,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  /* a 0.01 ms transition still makes graph shapes trail their labels by a frame */
+  .plot-draw, .plot-draw * { animation: none !important; transition: none !important; }
 }
+
+/* First screen: graphs draw once from the left, and again when the range changes. */
+.plot-draw { animation: fade-in 0.4s ease-out; }
+.plot-draw .plot-line { animation: plot-line 0.8s var(--ease-out-soft); }
+@keyframes plot-line { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
 
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.97); } }

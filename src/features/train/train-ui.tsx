@@ -1,26 +1,22 @@
-import { ChevronRight, Dumbbell, Play, Plus, Trophy } from 'lucide-react';
+import { ChevronRight, Dumbbell, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useData, useDraft, useToday } from '@/app/store';
+import { useData, useToday } from '@/app/store';
 import {
-  countedSets, fmtSet, overload, prFlags, routines, sessionPrCount, sessionSets, sessionVolume, sum, watchStrength, weekStreak, weeklyTraining,
+  countedSets, fmtSet, overload, prFlags, sessionPrCount, sessionSets, sessionVolume, sum, watchStrength, weekStreak, weeklyTraining,
 } from '@/core/calc';
-import { fmtClock, fmtRelative, fmtShort } from '@/core/dates';
+import { fmtRelative, fmtShort } from '@/core/dates';
 import { exerciseInfo, MUSCLE_LABEL } from '@/core/exercises';
 import type { Session } from '@/core/types';
 import { TimeChart } from '@/components/charts';
 import { ExerciseIcon } from '@/components/ExerciseIcon';
-import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/misc';
 import { cn, fmt } from '@/lib/utils';
-import { useStartWorkout } from './start';
 
 export const fmtMin = (m: number | null | undefined) => (m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 export const fmtVolume = (kg: number) => (kg >= 10000 ? `${fmt(kg / 1000, 1)} t` : `${fmt(kg)} kg`);
 const sessionReps = (s: Session) => sum(s.exercises.flatMap(e => countedSets(e).map(st => st.reps ?? 0)));
-
-export { useStartWorkout } from './start';
 
 /** Small rounded label: a gain, a first time, a record. */
 export function Pill({ tone = 'neutral', children }: { tone?: 'up' | 'down' | 'neutral' | 'accent'; children: React.ReactNode }) {
@@ -39,18 +35,15 @@ function Trend({ values, label }: { values: number[]; label: string }) {
 }
 
 /* ---------- this week ---------- */
-/** This week's numbers, with the workout in progress when there is one. */
+/** This week's numbers. */
 export function WeekCard({ className }: { className?: string }) {
   const sessions = useData().training.sessions;
   const today = useToday();
-  const draft = useDraft();
   const weeks = useMemo(() => weeklyTraining(sessions, today, 1), [sessions, today]);
   const flags = useMemo(() => prFlags(sessions), [sessions]);
   const w = weeks[0]!;
   const streak = weekStreak(sessions, today);
   const records = sum(sessions.filter(s => s.date >= w.date).map(s => sessionPrCount(sessions, s, flags)));
-  const done = draft ? draft.exercises.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0) : 0;
-  const total = draft ? draft.exercises.reduce((n, e) => n + e.sets.length, 0) : 0;
   const stat = (label: string, value: string, unit?: string) => (
     <div><dt className="text-[12px] text-muted">{label}</dt><dd className="num mt-1 text-[26px] leading-none font-semibold">{value}{unit ? <span className="text-[12px] font-normal text-muted"> {unit}</span> : null}</dd></div>
   );
@@ -64,16 +57,6 @@ export function WeekCard({ className }: { className?: string }) {
           {w.volume ? stat('Volume', fmt(w.volume), 'kg') : stat('Volume', '–')}
           {stat('Records', String(records))}
         </dl>
-        {draft ? (
-          <Link to="/train/log" className="mt-auto flex min-h-14 items-center gap-3 rounded-[10px] bg-surface-2 px-3 py-2.5 shadow-card transition-colors hover:bg-surface-3">
-            {draft.exercises[0] ? <ExerciseIcon name={draft.exercises[0].name} kind={draft.exercises[0].kind} size={36} /> : null}
-            <span className="min-w-0 flex-1">
-              <span className="block text-[12px] text-muted">In progress{draft.startedAt ? ` · started ${fmtClock(draft.startedAt)}` : ''}</span>
-              <span className="block truncate font-medium">{draft.name || 'Workout'}</span>
-            </span>
-            <span className="num shrink-0 text-[12px] text-muted">{done} of {total} sets</span>
-          </Link>
-        ) : null}
       </CardBody>
     </Card>
   );
@@ -133,38 +116,6 @@ export function OverloadList({ className, limit = 6 }: { className?: string; lim
               </span>
               <Trend values={r.trend} label={`Last ${r.trend.length === 1 ? 'session' : `${r.trend.length} sessions`}: ${r.trend.map(v => fmt(v, v % 1 ? 1 : 0)).join(', ')}`} />
             </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/* ---------- routines ---------- */
-/** Saved workouts by name ("routines") with their exercises as icons, one tap to start. */
-export function Routines({ className }: { className?: string }) {
-  const sessions = useData().training.sessions;
-  const today = useToday();
-  const start = useStartWorkout();
-  const list = useMemo(() => routines(sessions).slice(0, 8), [sessions]);
-  return (
-    <section aria-labelledby="routines-h" className={className}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="routines-h" className="text-[17px] font-semibold tracking-tight">Routines</h2>
-        <Button onClick={() => start('')}><Plus /> Empty workout</Button>
-      </div>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {list.map(r => (
-          <li key={r.name} className="flex flex-col gap-3.5 rounded-card bg-surface p-4 shadow-card">
-            <div className="min-w-0">
-              <h3 className="truncate text-[15px] font-medium">{r.name}</h3>
-              <p className="truncate text-[12px] text-muted">{fmtRelative(r.last.date, today)} · {r.last.exercises.length} exercises · {sessionSets(r.last)} sets</p>
-            </div>
-            <div className="flex flex-1 items-start" aria-label={r.last.exercises.map(e => e.name).join(', ')} role="img">
-              {r.last.exercises.slice(0, 5).map((ex, i) => <ExerciseIcon key={ex.name} name={ex.name} kind={ex.kind} size={38} className={cn('ring-2 ring-surface', i && '-ml-2')} />)}
-              {r.last.exercises.length > 5 ? <span className="num -ml-2 grid size-[38px] place-items-center rounded-[11px] bg-surface-2 text-[12px] text-muted shadow-card ring-2 ring-surface">+{r.last.exercises.length - 5}</span> : null}
-            </div>
-            <Button className="h-11 w-full" aria-label={`Start ${r.name}`} onClick={() => start(r.name)}><Play /> Start</Button>
           </li>
         ))}
       </ul>

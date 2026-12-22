@@ -18,7 +18,7 @@ const cfg = () => ({ owner: gh.owner, repo: gh.repo, token: gh.token });
 const engine = () => new SyncEngine({ kv, fetch: gh.fetch, sample: defaults, toast: m => toasts.push(m) });
 
 beforeEach(() => {
-  gh = new MockGitHub({ 'food.json': { meals: [meal('2026-10-24_01')] }, 'settings.json': { targets: { kcal: 2350, protein: 160 }, goalWeight: 79, tenKGoalMin: 45, schedule: { mon: 'Rest' } } });
+  gh = new MockGitHub({ 'food.json': { meals: [meal('2026-10-24_01')] }, 'settings.json': { targets: { kcal: 2350, protein: 160 }, goalWeight: 75, tenKGoalMin: 45, schedule: { mon: 'Rest' } } });
   kv = memKV();
   toasts = [];
 });

@@ -2,6 +2,20 @@
 
 State as of 22 Dec 2026. Rules for working on it are in [CLAUDE.md](../CLAUDE.md).
 
+## Stage 2: graphs first
+
+| Area | Files |
+|---|---|
+| Everything Today says: ranges, sentences, phase verdict, weekly food, maintenance estimate, recovery, "Back to prime" | `src/core/home.ts` (tested in `home.test.ts`) |
+| The first screen | `src/features/today/TodayPage.tsx` |
+| Its graphs: plain SVG panels on one shared timeline, in the first bundle so Today never waits for Recharts | `src/components/plot.tsx` |
+| Phase switch and maintenance estimate | `src/features/settings/SettingsPage.tsx` |
+| Removed: workout logger, manual activity logging, routines, goal weight, week strip. `#/train/log` redirects to Train | |
+
+- Weight and waist have different units, so they are two panels, never two axes in one.
+- Averages of food leave today out until it is over. Rates start at the first full 7-day average, not at one early reading.
+- An unfinished workout from the old logger stays in `localStorage` as `prime.draft`; nothing reads it any more.
+
 ## Stage 1: true numbers
 
 | Area | Files |

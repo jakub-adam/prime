@@ -9,10 +9,6 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(control, className)} {...props} />;
 }
 
-export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
-  return <textarea className={cn(control, 'min-h-20 py-2.5 leading-snug', className)} {...props} />;
-}
-
 /** Native select: best on phones (system picker) and fully accessible. */
 export function Select({ className, children, ...props }: ComponentProps<'select'>) {
   return (
@@ -39,8 +35,4 @@ export function Field({ label, hint, children, className, id: idProp }: {
       {hint ? <p className="text-[13px] text-muted">{hint}</p> : null}
     </div>
   );
-}
-
-export function Label({ className, ...props }: ComponentProps<'label'>) {
-  return <label className={cn('text-[13px] font-semibold text-muted', className)} {...props} />;
 }

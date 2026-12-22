@@ -1,15 +1,16 @@
 import { DropdownMenu } from 'radix-ui';
-import { Clock, Copy, Dumbbell, Layers, MoreHorizontal, Pencil, Play, Search, Trash2, Trophy, Weight } from 'lucide-react';
+import { Clock, Dumbbell, Layers, MoreHorizontal, Search, Trash2, Trophy, Weight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useMatch, useNavigate, useParams } from 'react-router';
-import { drafts, engine, useData, useDraft, useToday } from '@/app/store';
+import { engine, useData, useToday } from '@/app/store';
 import { NotFound } from '@/app/NotFound';
 import {
-  bests, byDateDesc, countedSets, draftFromSession, exerciseNames, exerciseRecords, exHistory, exMetric, exVolume, fmtSet, KIND_LABEL, metricUnit, newDraft,
-  prFlags, sessionPrCount, sessionSets, sessionVolume, setMetric, watchStrength, type Draft,
+  bests, byDateDesc, countedSets, exerciseNames, exerciseRecords, exHistory, exMetric, exVolume, fmtSet, KIND_LABEL, metricUnit,
+  prFlags, sessionPrCount, sessionSets, sessionVolume, setMetric, watchStrength,
 } from '@/core/calc';
 import { fmtDay, fmtRelative, fmtShort } from '@/core/dates';
 import { EQUIPMENT_LABEL, exerciseInfo, MUSCLE_LABEL, type Muscle } from '@/core/exercises';
+import { basicsFirst } from '@/core/home';
 import type { Session } from '@/core/types';
 import { TimeChart } from '@/components/charts';
 import { EmptyState, KV, PageHeader, RowLink } from '@/components/common';
@@ -20,24 +21,10 @@ import { Input, Select } from '@/components/ui/form';
 import { Badge, Segmented } from '@/components/ui/misc';
 import { Confirm, useIsDesktop } from '@/components/ui/sheet';
 import { cn, fmt, fmtKg } from '@/lib/utils';
-import { MuscleFilter, useExerciseList } from './ExercisePicker';
-import { StartWorkoutSheet } from './StartWorkoutSheet';
-import { fmtMin, fmtVolume, LoadCard, OverloadList, Routines, SessionCard, WeekCard } from './train-ui';
+import { MuscleFilter, useExerciseList } from './exercise-list';
+import { fmtMin, fmtVolume, LoadCard, OverloadList, SessionCard, WeekCard } from './train-ui';
 
 /* ---------- shell ---------- */
-function TrainActions() {
-  const [picking, setPicking] = useState(false);
-  const draft = useDraft();
-  return (
-    <>
-      {draft
-        ? <Button asChild variant="primary"><Link to="/train/log"><Play /> Resume workout</Link></Button>
-        : <Button variant="primary" onClick={() => setPicking(true)}><Play /> Start workout</Button>}
-      <StartWorkoutSheet open={picking} onOpenChange={setPicking} />
-    </>
-  );
-}
-
 function TrainTabs() {
   const nav = useNavigate();
   const progress = !!useMatch('/train/progress');
@@ -53,7 +40,7 @@ function TrainTabs() {
 function TrainHeader({ title = 'Train' }: { title?: string }) {
   return (
     <>
-      <PageHeader kicker="Strength training" title={title} actions={<TrainActions />} />
+      <PageHeader kicker="Strength training" title={title} />
       <div className="mb-5"><TrainTabs /></div>
     </>
   );
@@ -100,7 +87,6 @@ function TrainHome() {
           <WeekCard className="lg:col-span-5" />
           <LoadCard className="lg:col-span-7" />
           <OverloadList className="lg:col-span-12" />
-          <Routines className="lg:col-span-12" />
           <section aria-labelledby="history-h" className="lg:col-span-12">
             <div className="mb-3 flex items-baseline justify-between">
               <h2 id="history-h" className="text-[17px] font-semibold tracking-tight">History</h2>
@@ -116,8 +102,8 @@ function TrainHome() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <Card className="lg:col-span-12">
             <CardBody className="pt-4">
-              <EmptyState icon={<Dumbbell />} title="Log your first workout" action={<TrainActions />}>
-                Start an empty workout and add exercises as you go. Next time, it becomes a routine you can repeat with last time’s numbers filled in.
+              <EmptyState icon={<Dumbbell />} title="No workouts yet">
+                Tell Claude what you trained. Workouts it writes to training.json appear here with their history and records.
               </EmptyState>
             </CardBody>
           </Card>
@@ -143,21 +129,6 @@ function HistoryList({ selectedId }: { selectedId?: string }) {
 }
 
 /* ---------- session detail ---------- */
-function useReplaceDraft() {
-  const draft = useDraft();
-  const nav = useNavigate();
-  const [pending, setPending] = useState<Draft | null>(null);
-  const go = (d: Draft) => { drafts.set(d); nav('/train/log'); };
-  return {
-    request: (d: Draft) => (draft ? setPending(d) : go(d)),
-    dialog: (
-      <Confirm open={!!pending} onOpenChange={o => { if (!o) setPending(null); }} title="Replace the workout in progress?"
-        description={`${draft?.name || 'A workout'} is not saved yet. It will be discarded.`} confirmLabel="Replace"
-        onConfirm={() => { if (pending) go(pending); setPending(null); }} />
-    ),
-  };
-}
-
 function SessionDetail({ session: s, standalone }: { session: Session; standalone?: boolean }) {
   const data = useData();
   const today = useToday();
@@ -165,7 +136,6 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
   const sessions = data.training.sessions;
   const flags = useMemo(() => prFlags(sessions), [sessions]);
   const [deleting, setDeleting] = useState(false);
-  const replace = useReplaceDraft();
   const vol = sessionVolume(s);
   const prs = sessionPrCount(sessions, s, flags);
   // the same session as the watch recorded it: time, heart rate and energy
@@ -173,8 +143,6 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
   const mins = s.durationMin ?? (watch ? Math.round(watch.durationSec / 60) : null);
   const actions = (
     <div className="flex items-center gap-2">
-      <Button variant="lane" size="sm" onClick={() => replace.request({ ...newDraft(sessions, s.name, today, s), startedAt: Date.now() })}><Copy /> Repeat</Button>
-      <Button variant="secondary" size="sm" onClick={() => replace.request(draftFromSession(s))}><Pencil /> Edit</Button>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild><Button variant="ghost" size="icon-sm" aria-label="More options"><MoreHorizontal /></Button></DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -262,7 +230,6 @@ function SessionDetail({ session: s, standalone }: { session: Session; standalon
           </ol>
         </CardBody>
       </Card>
-      {replace.dialog}
       <Confirm open={deleting} onOpenChange={setDeleting} title="Delete this workout?" description={`${s.name} on ${fmtDay(s.date)}. GitHub keeps the history if you need it back.`}
         onConfirm={() => { engine.commit('training', [{ t: 'remove', c: 'sessions', id: s.id }], 'Workout deleted'); nav('/train', { replace: true }); }} />
     </div>
@@ -304,11 +271,11 @@ function ExerciseChart({ name, height = 280 }: { name: string; height?: number }
 
 function Progress() {
   const sessions = useData().training.sessions;
-  const names = exerciseNames(sessions);
-  const rows = useMemo(() => bests(sessions), [sessions]);
+  const names = basicsFirst(exerciseNames(sessions), n => n);
+  const rows = useMemo(() => basicsFirst(bests(sessions), r => r.name), [sessions]);
   const [ex, setEx] = useState('');
   const current = names.includes(ex) ? ex : names[0] ?? '';
-  if (!names.length) return <Card><CardBody className="pt-4"><EmptyState icon={<Dumbbell />} title="Nothing to show yet">Progress appears after you log workouts.</EmptyState></CardBody></Card>;
+  if (!names.length) return <Card><CardBody className="pt-4"><EmptyState icon={<Dumbbell />} title="Nothing to show yet">Progress appears once training.json has workouts.</EmptyState></CardBody></Card>;
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
       <Card className="lg:col-span-7">

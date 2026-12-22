@@ -1,11 +1,10 @@
-/* localStorage keys. The first three are shared with Prime v1 and must keep their names and
+/* localStorage keys. The first two are shared with Prime v1 and must keep their names and
    shapes so a saved token and any unsaved edits survive the upgrade. */
 import type { DataFiles, Pending, Shas } from './types';
 
 export const KEYS = {
   gh: 'prime.gh',
   cache: 'prime.cache',
-  draft: 'prime.draft',
   theme: 'prime.theme',
   /** last opened workouts/<id>.json files, for offline viewing */
   details: 'prime.details',

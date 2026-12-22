@@ -1,11 +1,12 @@
 import { Download, ExternalLink, FileJson, FileSpreadsheet, FolderGit2, KeyRound, Link2Off, Loader2, Monitor, Moon, PlugZap, RefreshCw, Sun, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { engine, themes, useData, useGoals, useSnapshot, useTheme } from '@/app/store';
+import { engine, themes, useData, useGoals, useSnapshot, useTheme, useToday } from '@/app/store';
 import { fmtDur, num, parseDur } from '@/core/calc';
 import { CSV_DATASETS } from '@/core/csv';
 import { fmtShort, todayStr } from '@/core/dates';
-import type { Op } from '@/core/types';
+import { maintenance, PHASE_LABEL } from '@/core/home';
+import type { Op, Phase } from '@/core/types';
 import { PageHeader } from '@/components/common';
 import { HealthImporter } from '@/features/health/HealthImporter';
 import { Button } from '@/components/ui/button';
@@ -13,11 +14,11 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import { Badge, Segmented } from '@/components/ui/misc';
 import { Confirm } from '@/components/ui/sheet';
-import { download, fmt } from '@/lib/utils';
+import { download, fmt, signed } from '@/lib/utils';
 
 const SECTIONS = [
   ['connection', 'GitHub connection'],
-  ['goals', 'Targets and goals'],
+  ['goals', 'Phase and targets'],
   ['appearance', 'Appearance'],
   ['activity', 'Activity'],
   ['health', 'Apple Health'],
@@ -110,19 +111,50 @@ function ConnectionSection() {
   );
 }
 
+const PHASE_AIM: Record<Phase, string> = {
+  lean: 'Your waist is judged first. Steady weight with a smaller waist counts as progress.',
+  hold: 'Weight and waist should stay about where they are.',
+  build: 'Weight should rise slowly, up to about 0.4 kg a week, while the waist stays put.',
+};
+
+/** What the first screen judges weight and waist by. It never changes the targets below it. */
+function PhaseSwitch() {
+  const data = useData();
+  const { phase } = useGoals();
+  const today = useToday();
+  const m = useMemo(() => maintenance(data, today), [data, today]);
+  return (
+    <div className="mb-5 grid gap-x-8 gap-y-4 border-b border-line pb-5 md:grid-cols-2">
+      <div>
+        <Segmented label="Phase" value={phase} options={(Object.entries(PHASE_LABEL) as [Phase, string][])}
+          onChange={v => engine.commit('settings', [{ t: 'set', k: 'phase', v }], `Phase: ${PHASE_LABEL[v]}`)} />
+        <p className="mt-2 text-[13px] text-muted">{PHASE_AIM[phase]}</p>
+      </div>
+      <div>
+        <div className="text-[13px] font-medium">Maintenance, estimated</div>
+        {m ? (
+          <>
+            <div className="mt-0.5"><span className="num text-[24px] leading-tight font-semibold">about {fmt(m.kcal)}</span><span className="text-[13px] text-muted"> kcal a day</span></div>
+            <p className="num mt-1 text-[13px] text-muted">From the last 28 days: {fmt(m.intake)} kcal a day on {m.days} logged days, weight {signed(m.kgChange)} kg. It does not change your target.</p>
+          </>
+        ) : <p className="mt-1 text-[13px] text-muted">Needs 14 logged days and weigh-ins four weeks apart.</p>}
+      </div>
+    </div>
+  );
+}
+
 function GoalsSection() {
   const data = useData();
   const g = useGoals();
-  const [f, setF] = useState({ kcal: '', protein: '', goalWeight: '', steps: '', sleep: '' });
+  const [f, setF] = useState({ kcal: '', protein: '', steps: '', sleep: '' });
   useEffect(() => {
-    setF({ kcal: String(g.kcal), protein: String(g.protein), goalWeight: String(g.goalWeight), steps: String(g.stepsGoal), sleep: String(g.sleepGoalH) });
-  }, [g]);
+    setF({ kcal: String(g.kcal), protein: String(g.protein), steps: String(g.stepsGoal), sleep: String(g.sleepGoalH) });
+  }, [g.kcal, g.protein, g.stepsGoal, g.sleepGoalH]); // not on [g]: switching the phase must not reset what is being typed
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const next = {
       targets: { ...data.settings.targets, kcal: num(f.kcal) || 2350, protein: num(f.protein) || 160 },
-      goalWeight: num(f.goalWeight) || 79,
       stepsGoal: Math.round(num(f.steps) || 8000),
       sleepGoalH: num(f.sleep) || 7,
     };
@@ -134,11 +166,11 @@ function GoalsSection() {
     engine.commit('settings', ops, 'Settings saved');
   };
   return (
-    <Section id="goals" title="Targets and goals" meta="Saved to settings.json in your data repo.">
+    <Section id="goals" title="Phase and targets" meta="Saved to settings.json in your data repo.">
+      <PhaseSwitch />
       <form onSubmit={submit} className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Field label="Calories (kcal/day)">{id => <Input id={id} type="number" inputMode="numeric" min={1200} step={10} value={f.kcal} onChange={set('kcal')} />}</Field>
         <Field label="Protein (g/day)">{id => <Input id={id} type="number" inputMode="numeric" min={0} step={5} value={f.protein} onChange={set('protein')} />}</Field>
-        <Field label="Goal weight (kg)">{id => <Input id={id} type="number" inputMode="decimal" step={0.5} value={f.goalWeight} onChange={set('goalWeight')} />}</Field>
         <Field label="Steps goal (per day)">{id => <Input id={id} type="number" inputMode="numeric" step={500} min={0} value={f.steps} onChange={set('steps')} />}</Field>
         <Field label="Sleep goal (hours)">{id => <Input id={id} type="number" inputMode="decimal" step={0.25} min={0} max={14} value={f.sleep} onChange={set('sleep')} />}</Field>
         <div className="col-span-2 md:col-span-3"><Button type="submit" variant="primary">Save targets</Button></div>

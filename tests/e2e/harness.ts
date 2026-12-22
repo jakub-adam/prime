@@ -28,7 +28,7 @@ export function fixtures() {
   };
 }
 
-export async function setup(page: Page, opts: { theme?: 'light' | 'dark'; connected?: boolean; gh?: MockGitHub; draft?: unknown } = {}) {
+export async function setup(page: Page, opts: { theme?: 'light' | 'dark'; connected?: boolean; gh?: MockGitHub } = {}) {
   const gh = opts.gh ?? new MockGitHub(fixtures());
   await page.clock.setFixedTime(new Date(`${TODAY}T10:30:00`));
   // Map tiles: a blank tile, so tests never load from tile.openstreetmap.org
@@ -43,14 +43,12 @@ export async function setup(page: Page, opts: { theme?: 'light' | 'dark'; connec
   const init = {
     gh: opts.connected === false ? null : { owner: gh.owner, repo: gh.repo, token: gh.token },
     theme: opts.theme ?? 'light',
-    draft: opts.draft ?? null,
   };
   await page.addInitScript(i => {
     if (sessionStorage.getItem('__init')) return;
     sessionStorage.setItem('__init', '1');
     if (i.gh) localStorage.setItem('prime.gh', JSON.stringify(i.gh));
     localStorage.setItem('prime.theme', JSON.stringify(i.theme));
-    if (i.draft) localStorage.setItem('prime.draft', JSON.stringify(i.draft));
   }, init);
   return gh;
 }
@@ -75,6 +73,7 @@ export async function waitReady(page: Page) {
 
 export const ROUTES: [string, string][] = [
   ['today', '/today'],
+  ['today-all', '/today?range=all'],
   ['food', '/food'],
   ['food-day', '/food/2026-10-22'],
   ['food-trends', '/food/trends'],
@@ -83,7 +82,6 @@ export const ROUTES: [string, string][] = [
   ['train-session', '/train/session/2026-10-21_t0'],
   ['train-progress', '/train/progress'],
   ['train-exercise', '/train/exercise/Bench%20press'],
-  ['train-log', '/train/log'],
   ['train-exercises', '/train/exercises'],
   ['day', '/day/2026-10-21'],
   ['health-day', '/health/day/2026-10-24'],

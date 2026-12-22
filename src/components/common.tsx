@@ -82,42 +82,6 @@ export function StatusLine({ className, rail, compact }: { className?: string; r
     </Link>
   );
 }
-/** @deprecated use StatusLine */
-export const SyncChip = StatusLine;
-
-/* ---------- stat tile ---------- */
-export function StatTile({ to, label, value, unit, sub, chart, tone, className }: {
-  to: string;
-  label: string;
-  value: ReactNode;
-  unit?: string;
-  sub?: ReactNode;
-  chart?: ReactNode;
-  tone?: 'good' | 'bad' | null;
-  className?: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className={cn(
-        'group relative flex min-h-[124px] flex-col rounded-card bg-surface p-4 shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop',
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-muted">{label}</span>
-        <ChevronRight aria-hidden className="size-4 text-muted transition-transform group-hover:translate-x-0.5" />
-      </div>
-      <div className="mt-1 flex items-baseline gap-1">
-        <span className="num text-[34px] leading-none font-semibold">{value}</span>
-        {unit ? <span className="text-sm font-medium text-muted">{unit}</span> : null}
-      </div>
-      {sub ? <div className={cn('mt-1 text-[13px] text-muted', tone === 'good' && 'text-good', tone === 'bad' && 'text-bad')}>{sub}</div> : null}
-      {chart ? <div className="mt-auto pt-2">{chart}</div> : null}
-    </Link>
-  );
-}
-
 /* ---------- meter (kcal / protein vs target) ---------- */
 export function Meter({ label, value, target, unit, color, to }: { label: string; value: number; target: number; unit: string; color: 'track' | 'lane'; to?: string }) {
   const reduced = useReducedMotion();

@@ -17,7 +17,8 @@ function RouteError() {
   );
 }
 
-/* Links from before Body and Move were merged into Health, and from before the Activity tab, keep working. */
+/* Links from before Body and Move were merged into Health, from before the Activity tab, and to the
+   workout logger that is gone, keep working. */
 function Redirect({ to }: { to: (p: Record<string, string | undefined>) => string }) {
   return <Navigate to={to(useParams())} replace />;
 }
@@ -37,7 +38,7 @@ const children: RouteObject[] = [
   { path: 'food/meal/:id', lazy: food },
   { path: 'food/:date', lazy: food },
   { path: 'train', lazy: train },
-  { path: 'train/log', lazy: page(() => import('@/features/train/LogPage'), 'LogPage') },
+  { path: 'train/log', element: <Navigate to="/train" replace /> },
   { path: 'train/progress', lazy: train },
   { path: 'train/exercises', lazy: train },
   { path: 'train/exercise/:name', lazy: train },

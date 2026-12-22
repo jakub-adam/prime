@@ -16,6 +16,10 @@ export type Meal = {
   sugar?: number;
   fiber?: number;
   salt?: number;
+  /** amounts were guessed, not weighed: shown as a small "est." tag */
+  est?: boolean;
+  /** free text about the meal, e.g. how it was estimated */
+  note?: string;
   [k: string]: unknown;
 };
 
@@ -135,9 +139,16 @@ export type WorkoutDetail = {
   [k: string]: unknown;
 };
 
+export type Phase = 'lean' | 'hold' | 'build';
+
 export type Settings = {
   targets: { kcal: number; protein: number };
-  goalWeight: number;
+  /** no longer used by the app; left alone in settings.json */
+  goalWeight?: number;
+  /** what the first screen judges weight and waist by (default lean) */
+  phase?: Phase;
+  /** best ever per exercise, for the "Back to prime" row */
+  prime?: { exercise: string; best: number }[];
   /** no longer used by the app; left alone in settings.json */
   tenKGoalMin?: number;
   stepsGoal?: number;

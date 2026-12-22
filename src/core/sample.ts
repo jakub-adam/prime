@@ -146,8 +146,10 @@ export function sampleData(t = todayStr()): DataFiles {
   d.health.importedAt = `${addDays(t, -1)}T21:00:00+02:00`;
   d.body.measurements.push(
     { id: `${addDays(t, -30)}_m1`, date: addDays(t, -30), waist: 92, chest: 104, arm: 37.5, thigh: 60 },
+    { id: `${addDays(t, -16)}_m3`, date: addDays(t, -16), waist: 91.5 },
     { id: `${addDays(t, -2)}_m2`, date: addDays(t, -2), waist: 90.5, chest: 104, arm: 37.5, thigh: 59.5 },
   );
+  d.settings.prime = [{ exercise: 'Pull-ups', best: 16 }];
   return d;
 }
 

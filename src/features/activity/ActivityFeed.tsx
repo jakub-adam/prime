@@ -1,4 +1,4 @@
-import { Bike, Footprints, HeartPulse, MapPinOff, Plus, TrendingUp, Upload, Watch, type LucideIcon } from 'lucide-react';
+import { Bike, Footprints, HeartPulse, MapPinOff, TrendingUp, Upload, Watch, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useData, useGoals, useToday } from '@/app/store';
@@ -11,7 +11,6 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/misc';
 import { Sheet } from '@/components/ui/sheet';
 import { HealthImporter } from '@/features/health/HealthImporter';
-import { ActivitySheet } from '@/features/move/ActivitySheet';
 import { cn, fmt } from '@/lib/utils';
 import { easyPaceTrend, feedItems, fmtClock, fmtPace, SPORT_FILTERS, watchRuns, weeklyDistance, type FeedItem, type Sport } from './activity-data';
 import { RoutePreview } from './RoutePreview';
@@ -127,7 +126,6 @@ export function ActivityFeed() {
   const g = useGoals();
   const today = useToday();
   const [params, setParams] = useSearchParams();
-  const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [limit, setLimit] = useState(30);
   const filter = (SPORT_FILTERS.find(([k]) => k === params.get('type'))?.[0] ?? 'all') as 'all' | Sport;
@@ -142,7 +140,6 @@ export function ActivityFeed() {
         actions={<>
           <Button asChild variant="secondary"><Link to="/activity/progress"><TrendingUp /> Progress</Link></Button>
           <Button variant="secondary" onClick={() => setImporting(true)}><Upload /> Import</Button>
-          <Button variant="primary" onClick={() => setAdding(true)}><Plus /> Log activity</Button>
         </>} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
@@ -160,10 +157,7 @@ export function ActivityFeed() {
             </>
           ) : (
             <EmptyState icon={<Footprints />} title={filter === 'all' ? 'No activities yet' : `No ${SPORT_FILTERS.find(([k]) => k === filter)![1].toLowerCase()} yet`}
-              action={<div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" size="sm" onClick={() => setImporting(true)}><Upload /> Import Apple Health</Button>
-                <Button variant="secondary" size="sm" onClick={() => setAdding(true)}><Plus /> Log one</Button>
-              </div>}>
+              action={<Button variant="primary" size="sm" onClick={() => setImporting(true)}><Upload /> Import Apple Health</Button>}>
               Import your Apple Health export to bring in every watch workout with its route, splits and heart rate.
             </EmptyState>
           )}
@@ -173,7 +167,6 @@ export function ActivityFeed() {
           <div className="flex flex-col gap-4 max-lg:hidden"><DistanceCard /><RunningCard /></div>
         </aside>
       </div>
-      <ActivitySheet open={adding} onOpenChange={setAdding} />
       <Sheet open={importing} onOpenChange={setImporting} title="Import Apple Health"
         description={data.health.importedAt ? `Last import ${fmtDay(data.health.importedAt.slice(0, 10))}` : 'Not imported yet'}>
         <HealthImporter onDone={() => setImporting(false)} />

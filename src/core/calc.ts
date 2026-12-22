@@ -1,6 +1,6 @@
 /* Domain calculations. Formulas are unchanged from Prime v1:
    Epley e1RM and the 7-day rolling weight average. */
-import { addDays, daysBetween, fmtDay, mondayOf, range } from './dates';
+import { addDays, daysBetween, mondayOf, range } from './dates';
 import { DEFAULT_SLEEP_GOAL_H, DEFAULT_STEPS_GOAL } from './ops';
 import { DEFAULT_MAX_HR, DEFAULT_PRIVACY_M, idOf, mergeWorkouts } from './workout';
 import type { Activity, DataFiles, HealthWorkout, Exercise, ExerciseKind, HealthDay, Meal, Session, SetEntry, Settings } from './types';
@@ -21,7 +21,8 @@ export function goals(s: Settings) {
   return {
     kcal: s.targets?.kcal || 2350,
     protein: s.targets?.protein || 160,
-    goalWeight: s.goalWeight || 79,
+    phase: s.phase === 'hold' || s.phase === 'build' ? s.phase : 'lean' as const,
+    prime: Array.isArray(s.prime) ? s.prime : [],
     stepsGoal: s.stepsGoal || DEFAULT_STEPS_GOAL,
     sleepGoalH: s.sleepGoalH || DEFAULT_SLEEP_GOAL_H,
     maxHr: s.maxHr || DEFAULT_MAX_HR,
@@ -62,15 +63,6 @@ export function macroSplit(t: { protein: number; carbs: number | null; fat: numb
   const p = t.protein * 4, c = t.carbs * 4, f = t.fat * 9, all = p + c + f;
   return all ? { protein: p / all, carbs: c / all, fat: f / all } : null;
 }
-export function weeklyFood(meals: Meal[], today: string, weeks = 4) {
-  const out: { start: string; n: number; kcal: number | null; protein: number | null }[] = [];
-  for (let w = 0; w < weeks; w++) {
-    const start = addDays(mondayOf(today), -7 * w);
-    const ds = range(start, 7).filter(d => d <= today).map(d => dayTotals(meals, d)).filter(x => x.n);
-    if (ds.length) out.push({ start, n: ds.length, kcal: avg(ds.map(x => x.kcal)), protein: avg(ds.map(x => x.protein)) });
-  }
-  return out;
-}
 export function recentMeals(meals: Meal[], limit = 6) {
   const out: Meal[] = [];
   const seen = new Set<string>();
@@ -101,19 +93,6 @@ export function rollingAvg(series: { date: string; kg: number }[], day: string, 
 
 /* ---------- training ---------- */
 export const KIND_LABEL: Record<ExerciseKind, string> = { weight: 'Weight × reps', bw: 'Bodyweight reps', hold: 'Hold (seconds)' };
-export function guessKind(name: string): ExerciseKind {
-  const n = name.toLowerCase();
-  if (/push-?up|hspu|dip|pull-?up|chin-?up|muscle-?up|pistol|leg raise|toes to bar|burpee|jump/.test(n)) return 'bw';
-  if (/hold|lever|plank|handstand|l-?sit|hang\b|dead hang/.test(n)) return 'hold';
-  return 'weight';
-}
-export const EXERCISES = [
-  'Bench press', 'Incline dumbbell press', 'Dumbbell shoulder press', 'Overhead press', 'Dips', 'Weighted dips', 'Push-ups',
-  'Pull-ups', 'Weighted pull-ups', 'Chin-ups', 'Muscle-ups', 'Lat pulldown', 'Chest-supported row', 'Cable row', 'Face pull',
-  'Hack squat', 'Leg press', 'Bulgarian split squat', 'Romanian deadlift', 'Leg curl', 'Leg extension', 'Hip thrust',
-  'Hanging leg raise', 'Tuck front lever hold', 'Front lever hold', 'Wall handstand hold', 'Wall handstand push-ups', 'Plank',
-  'Biceps curl', 'Box jump', 'Broad jump',
-];
 export const e1rm = (kg: number, reps: number) => (reps <= 1 ? kg : kg * (1 + reps / 30));
 /** Sets that count in stats: all but the ones whose reps were not recorded ("x"). */
 export const countedSets = (ex: Exercise) => ex.sets.filter(st => !st.noReps);
@@ -153,10 +132,6 @@ export function exHistory(sessions: Session[], name: string) {
     for (const ex of sess.exercises) if (ex.name.toLowerCase() === name.toLowerCase()) out.push({ date: sess.date, sess, ex, m: exMetric(ex) });
   return out;
 }
-export function lastOf(sessions: Session[], name: string, beforeDate?: string) {
-  const h = exHistory(sessions, name).filter(x => !beforeDate || x.date < beforeDate);
-  return h[h.length - 1] || null;
-}
 /** Set of `${sessionId}|${exercise lowercased}` where the exercise beat its previous best. */
 export function prFlags(sessions: Session[]) {
   const best: Record<string, number> = {};
@@ -182,52 +157,6 @@ export function bests(sessions: Session[]) {
     const topSet = b.ex.sets.reduce((a, st) => ((setMetric(b.ex.kind, st) || 0) > (setMetric(b.ex.kind, a) || 0) ? st : a));
     return { name: n, best: b, topSet, count: hs.length, kind: b.ex.kind };
   }).filter(<T,>(x: T | null): x is T => x != null);
-}
-/** Session names for the workout picker, most recently used first. */
-export function recentSessionNames(sessions: Session[]) {
-  const out: string[] = [];
-  for (const s of [...sessions].sort(byDateDesc)) if (s.name && !out.includes(s.name)) out.push(s.name);
-  return out;
-}
-
-/* ---------- drafts (in-progress workout, stored in prime.draft) ---------- */
-/* done, rest, startedAt and durationMin are optional so drafts saved by older versions still load. */
-export type DraftSet = { reps: string | number; kg: string | number; sec: string | number; done?: boolean } & Pick<SetEntry, 'noReps' | 'toFailure'>;
-export type DraftExercise = { name: string; kind: ExerciseKind; sets: DraftSet[]; rest?: number };
-export type Draft = { id: string | null; date: string; name: string; notes: string; exercises: DraftExercise[]; startedAt?: number; durationMin?: number };
-
-export function blankEx(sessions: Session[], name: string): DraftExercise {
-  const last = lastOf(sessions, name);
-  const count = last ? last.ex.sets.length : 3;
-  return { name, kind: last ? last.ex.kind : guessKind(name), sets: Array.from({ length: count }, () => ({ reps: '', kg: '', sec: '' })) };
-}
-/** New draft named `name`, prefilled with the exercises of the last session with that name (v1 behaviour). */
-export function newDraft(sessions: Session[], name: string, today: string, from?: Session): Draft {
-  const last = from ?? [...sessions].filter(x => x.name === name).sort(byDateAsc).pop();
-  return { id: null, date: today, name, notes: '', exercises: last ? last.exercises.map(ex => blankEx(sessions, ex.name)) : [] };
-}
-const setTags = (st: SetEntry | DraftSet): Pick<SetEntry, 'noReps' | 'toFailure'> => ({ ...(st.noReps ? { noReps: true } : {}), ...(st.toFailure ? { toFailure: true } : {}) });
-export function draftFromSession(s: Session): Draft {
-  return {
-    id: s.id, date: s.date, name: s.name, notes: s.notes || '',
-    exercises: s.exercises.map(ex => ({ name: ex.name, kind: ex.kind, sets: ex.sets.map(st => ({ reps: st.reps ?? '', kg: st.kg ?? '', sec: st.sec ?? '', done: true, ...setTags(st) })) })),
-    ...(s.durationMin != null ? { durationMin: s.durationMin } : {}),
-  };
-}
-export function draftToSession(d: Draft, makeId: () => string): Session | string {
-  const exercises = d.exercises.map(ex => ({
-    name: ex.name.trim(),
-    kind: ex.kind,
-    sets: ex.sets
-      .map(st => ({ reps: num(st.reps), kg: num(st.kg), sec: num(st.sec), ...setTags(st) }))
-      .map(st => ({ ...st, noReps: (ex.kind === 'hold' ? st.sec : st.reps) == null ? st.noReps : undefined })) // a number typed in later counts
-      .filter(st => st.noReps || (ex.kind === 'hold' ? st.sec : st.reps) != null)
-      .map(st => Object.fromEntries(Object.entries(st).filter(([, v]) => v != null)) as SetEntry),
-  })).filter(ex => ex.name && ex.sets.length);
-  if (!exercises.length) return 'Fill in at least one set.';
-  if (!d.date) return 'Pick a date.';
-  const durationMin = d.durationMin ?? (d.startedAt ? Math.max(1, Math.round((Date.now() - d.startedAt) / 60000)) : undefined);
-  return { id: d.id || `${d.date}_${makeId()}`, date: d.date, name: d.name.trim() || 'Session', notes: d.notes.trim(), exercises, ...(durationMin != null ? { durationMin } : {}) };
 }
 
 /* ---------- activities ---------- */
@@ -260,7 +189,6 @@ export type ActivityView = Activity & {
 export const isRun = (type: string) => /run/i.test(type);
 /** Strength work recorded by the watch belongs to Train, not to the cardio feed. */
 export const isStrengthType = (type: string) => /strength|lift|core|weights?|upper|lower|functional|hiit|cross ?training/i.test(type);
-export const watchId = (start: string) => 'w' + start;
 const typeKey = (t: string) => (isRun(t) ? 'run' : /walk/i.test(t) ? 'walk' : /cycl|bike/i.test(t) ? 'bike' : /swim/i.test(t) ? 'swim' : /hik/i.test(t) ? 'hike' : t.toLowerCase());
 const close = (a: number | null | undefined, b: number | null | undefined, tol = 0.1) =>
   a != null && b != null && a > 0 && b > 0 && Math.abs(a - b) / Math.max(a, b) <= tol;
@@ -313,21 +241,6 @@ export function activityLabel(a: { type: string; distanceKm?: number | null; dur
   const t = shortType(a.type);
   if (a.distanceKm) return `${t} ${a.distanceKm.toFixed(1)} km`;
   return `${t} ${Math.round((a.durationSec || 0) / 60)} min`;
-}
-
-/* ---------- week strip (real data only) ---------- */
-export type WeekItem = { kind: 'session' | 'activity'; id: string; label: string; href: string };
-export type WeekDay = { date: string; items: WeekItem[]; state: 'logged' | 'rest' | 'empty'; isToday: boolean; isFuture: boolean };
-export function weekStrip(data: DataFiles, monday: string, today: string): WeekDay[] {
-  const acts = cardioActivities(data);
-  return range(monday, 7).map(date => {
-    const items: WeekItem[] = [
-      ...data.training.sessions.filter(s => s.date === date).map(s => ({ kind: 'session' as const, id: s.id, label: s.name, href: `/train/session/${encodeURIComponent(s.id)}` })),
-      ...acts.filter(a => a.date === date).map(a => ({ kind: 'activity' as const, id: a.id, label: activityLabel(a), href: `/activity/${encodeURIComponent(a.id)}` })),
-    ];
-    const state = items.length ? 'logged' : date < today ? 'rest' : 'empty';
-    return { date, items, state, isToday: date === today, isFuture: date > today };
-  });
 }
 
 /* ---------- Apple Health daily metrics, grouped like the Health app ---------- */
@@ -417,9 +330,6 @@ export function healthDays(days: Record<string, HealthDay>) {
   return Object.keys(days).sort();
 }
 /** Metrics that have at least one value, in display order. */
-export function presentMetrics(days: Record<string, HealthDay>) {
-  return METRIC_ORDER.filter(k => Object.values(days).some(d => d[k] != null));
-}
 export function metricSeries(days: Record<string, HealthDay>, key: MetricKey, from: string, to: string) {
   const n = Math.max(0, daysBetween(from, to)) + 1;
   return range(from, n).map(date => ({ date, v: days[date]?.[key] ?? null }));
@@ -429,13 +339,6 @@ export function stdev(a: number[]) {
   const m = sum(a) / a.length;
   return Math.sqrt(sum(a.map(x => (x - m) ** 2)) / (a.length - 1));
 }
-export function lastNDays(days: Record<string, HealthDay>, key: MetricKey, n: number) {
-  const ds = healthDays(days).filter(d => days[d]?.[key] != null);
-  const last = ds[ds.length - 1];
-  if (!last) return { last: null as string | null, values: [] as number[] };
-  const from = addDays(last, -(n - 1));
-  return { last, values: ds.filter(d => d >= from).map(d => days[d]![key]!) };
-}
 export function rolling(series: { date: string; v: number | null }[], n = 7) {
   return series.map((p, i) => {
     const win = series.slice(Math.max(0, i - n + 1), i + 1).map(x => x.v);
@@ -444,15 +347,6 @@ export function rolling(series: { date: string; v: number | null }[], n = 7) {
   });
 }
 
-/** Caption for values that should be from last night and this morning. It only says so when they are;
-    otherwise it gives the date of the newest one, or says that some are older. */
-export function readinessCaption(dates: (string | null)[], today: string) {
-  const have = dates.filter((d): d is string => !!d).sort();
-  const newest = have[have.length - 1];
-  if (!newest) return '';
-  if (newest !== today) return `Last data ${fmtDay(newest)}`;
-  return have[0] === today ? 'Last night and this morning' : 'Some values are older';
-}
 
 /* ---------- stress estimate (derived, never saved) ----------
    Apple Watch has no stress metric. This scores each day 0–100 from how far HRV (lower = more
@@ -518,16 +412,6 @@ export function weekStreak(sessions: Session[], today: string) {
   let n = 0;
   while (weeks.has(mon)) { n++; mon = addDays(mon, -7); }
   return n;
-}
-/** Saved workouts grouped by name, most recent first: the "routines" you can start again. */
-export function routines(sessions: Session[]) {
-  const out: { name: string; last: Session; count: number }[] = [];
-  for (const s of [...sessions].sort(byDateDesc)) {
-    if (!s.name) continue;
-    const r = out.find(x => x.name === s.name);
-    if (r) r.count++; else out.push({ name: s.name, last: s, count: 1 });
-  }
-  return out;
 }
 export function bestSet(ex: Exercise) {
   let best: SetEntry | null = null, bm = -Infinity;

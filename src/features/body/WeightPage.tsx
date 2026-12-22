@@ -1,7 +1,8 @@
 import { Pencil, Plus, Scale, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { engine, useData, useGoals, useToday } from '@/app/store';
-import { rollingAvg, weightSeries, weightStart, type WeightPoint } from '@/core/calc';
+import { Link } from 'react-router';
+import { engine, useData, useToday } from '@/app/store';
+import { byDateAsc, rollingAvg, weightSeries, weightStart, type WeightPoint } from '@/core/calc';
 import { addDays, daysBetween, fmtDay, fmtShort } from '@/core/dates';
 import type { Weighin } from '@/core/types';
 import { Legend, TimeChart } from '@/components/charts';
@@ -34,7 +35,6 @@ export function useWeightChart(range: Range) {
 }
 
 export function WeightPage() {
-  const g = useGoals();
   const today = useToday();
   const [range, setRange] = useState<Range>('30');
   const { ws, rows } = useWeightChart(range);
@@ -44,9 +44,10 @@ export function WeightPage() {
   const data = useData();
   const now = rollingAvg(ws, today), prev = rollingAvg(ws, addDays(today, -7)), month = rollingAvg(ws, addDays(today, -28));
   const first = weightStart(ws);
-  const toGo = now != null ? now - g.goalWeight : null;
   const weekly = now != null && month != null ? (now - month) / 4 : null;
-  const eta = toGo != null && toGo > 0 && weekly != null && weekly < -0.05 ? Math.ceil(toGo / -weekly) : null;
+  const waists = data.body.measurements.filter(m => m.waist != null).sort(byDateAsc);
+  const waist = waists[waists.length - 1], waist0 = waists[0];
+  const waistRows = waists.filter(m => m.date >= rows[0]!.date).map(m => ({ date: m.date, waist: +m.waist! }));
   const inRange = rows.map(r => r.kg).filter((v): v is number => v != null);
 
   return (
@@ -55,7 +56,7 @@ export function WeightPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-12">
           <KV k="7-day avg" v={now ? `${fmt(now, 1)}` : '–'} sub={now && prev ? `${signed(now - prev)} kg in a week` : 'needs a few weigh-ins'} />
-          <KV k={`To ${fmt(g.goalWeight)} kg`} v={toGo != null ? fmt(Math.max(0, toGo), 1) : '–'} sub={toGo != null && toGo <= 0 ? 'Goal reached' : eta ? `about ${eta} weeks at this pace` : 'kg to go'} />
+          <KV k="Waist" v={waist ? fmt(waist.waist, 1) : '–'} sub={waist && waist0 && waist !== waist0 ? `${signed(waist.waist! - waist0.waist!)} cm since ${fmtShort(waist0.date)}` : waist ? `cm on ${fmtShort(waist.date)}` : 'not measured yet'} />
           <KV k="Since start" v={now && first ? signed(now - first.kg) : '–'} sub={first ? `from ${fmt(first.kg, 1)} on ${fmtShort(first.date)}` : ''} />
           <KV k="Weekly rate" v={weekly != null ? signed(weekly, 2) : '–'} sub="kg/week, last 4 weeks" />
         </div>
@@ -63,16 +64,22 @@ export function WeightPage() {
           <CardHeader title="Trend" meta={inRange.length ? `Range ${fmt(Math.min(...inRange), 1)}–${fmt(Math.max(...inRange), 1)} kg` : undefined}
             action={<Segmented label="Range" value={range} onChange={setRange} options={[['7', '7d'], ['30', '30d'], ['90', '90d'], ['all', 'All']]} />} />
           <CardBody>
-            <TimeChart data={rows} height={320} goal={{ value: g.goalWeight, label: `Goal ${fmt(g.goalWeight)} kg` }}
+            <TimeChart data={rows} height={320}
               series={[
                 { key: 'kg', label: 'Weigh-in', kind: 'dots', color: 'lane', format: v => `${fmt(v, 1)} kg` },
                 { key: 'avg', label: '7-day avg', kind: 'line', color: 'lane', format: v => `${fmt(v, 1)} kg` },
               ]}
-              ariaLabel="Bodyweight with 7-day average and goal line" empty="Log weigh-ins to see your trend." />
+              ariaLabel="Bodyweight with 7-day average" empty="Log weigh-ins to see your trend." />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <Legend items={[{ label: 'Weigh-in', color: 'lane', kind: 'dot' }, { label: '7-day average', color: 'lane', kind: 'line' }, { label: 'Goal', color: 'muted', kind: 'dash' }]} />
+              <Legend items={[{ label: 'Weigh-in', color: 'lane', kind: 'dot' }, { label: '7-day average', color: 'lane', kind: 'line' }]} />
             </div>
-            <p className="mt-3 text-[13px] text-muted">Daily weight swings 1–2 kg with water and food. Aim for the average to drop about 0.3–0.5 kg a week.</p>
+            <p className="mt-3 text-[13px] text-muted">Daily weight swings 1–2 kg with water and food. Judge it by the average, and by the waist below.</p>
+            <div className="mt-5 mb-2 flex items-center justify-between gap-3">
+              <h3 className="text-[15px] font-semibold tracking-tight">Waist</h3>
+              <Link to="/health/measurements" className="inline-flex min-h-11 items-center text-[13px] font-medium text-accent-ink hover:underline hover:underline-offset-4">All measurements</Link>
+            </div>
+            <TimeChart data={waistRows} height={180} ariaLabel="Waist in centimetres over the same range"
+              series={[{ key: 'waist', label: 'Waist', kind: 'line', color: 'body', format: v => `${fmt(v, 1)} cm` }]} empty="No waist measurement in this range." />
           </CardBody>
         </Card>
         <Card className="lg:col-span-4">

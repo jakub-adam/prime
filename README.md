@@ -4,7 +4,7 @@ Food, training, body and activity in one place. A static app for GitHub Pages at
 
 - **App code** lives here (public). **Your data** lives in a separate private repo (`health-data`), read and written through the GitHub API with a fine-grained token that stays in your browser.
 - Without a token the app shows demo data and saves nothing.
-- Add it to your iPhone home screen from Safari (Share → Add to Home Screen) to use it like an app. It opens on Today and works offline with the last data it loaded.
+- Add it to your iPhone home screen from Safari (Share → Add to Home Screen) to use it like an app. It opens on Today, which shows weight and waist, food, and sleep with recovery as graphs over one time range, and works offline with the last data it loaded.
 
 ## Run locally
 
@@ -41,9 +41,9 @@ Vite, React, TypeScript (strict), Tailwind CSS 4 with Radix primitives (shadcn/u
 ```
 src/core/       data layer, no UI: types, sync engine, GitHub client, calculations, Health import, CSV
 src/app/        store hooks, router (hash URLs, e.g. #/train/session/<id>), layout shell
-src/components/ shared UI, charts, week strip
+src/components/ shared UI, charts
 src/features/   today, food, train, activity (feed, workout detail with map, progress), health (summary, categories, sleep),
-                body, move (log-activity sheet), metrics, settings
+                body, metrics, settings
 tests/          mock GitHub API, fixtures, Playwright specs
 ```
 
@@ -51,7 +51,7 @@ tests/          mock GitHub API, fixtures, Playwright specs
 
 - Files in the data repo: `food.json`, `training.json`, `body.json`, `activities.json`, `health.json`, `settings.json` (schema in the data repo's README), plus one `workouts/<id>.json` per imported watch workout (heart-rate, distance and GPS series; written by the importer in one commit through the Git Data API, read only on the workout's page). Shapes and id formats are unchanged from v1, so the nightly food task keeps working.
 - Every edit is an operation (`upsert`, `remove`, `set`, `health`) applied locally at once and queued per file. Saving PUTs the whole file. On a 409/422 conflict the app refetches, reapplies the queued operations and retries. The queue is kept in `localStorage` (`prime.cache`), so unsaved edits survive reloads and going offline.
-- `localStorage` keys: `prime.gh` (token), `prime.cache` (data, shas, pending ops), `prime.draft` (workout in progress), `prime.theme`, `prime.details` (the last 8 opened `workouts/<id>.json`, for offline viewing), `prime.live` (the newest Shortcut export, parsed).
+- `localStorage` keys: `prime.gh` (token), `prime.cache` (data, shas, pending ops), `prime.theme`, `prime.details` (the last 8 opened `workouts/<id>.json`, for offline viewing), `prime.live` (the newest Shortcut export, parsed).
 
 ### Live Apple Health data (iPhone Shortcut)
 
@@ -62,7 +62,9 @@ An iPhone Shortcut runs when Prime opens and writes its export to the data repo,
 - The app lays the parsed day over that date for display only. Saving happens in the data repo: its workflow runs `tools/fold-inbox.mjs` on every push to `inbox/`, which folds the last 20 exports into `health.json` with the same parser (`foldExport()`). Values from a full import are never changed, a night only replaces a shorter one, and `health.json` → `shortcut` records which values came from the Shortcut.
 - A day whose last export is before 21:00 is partial: its totals (steps, energy, exercise minutes and so on) are shown with the time they stop at and left out of averages and of best and lowest day. Sleep, resting heart rate and HRV always count.
 - Parsing and saving: `src/core/live.ts`; fetching: `SyncEngine.refreshLive()`; timing: `followLive()` in `src/app/store.ts`.
-- Settings adds optional keys: `stepsGoal`, `sleepGoalH`, and for Activity `maxHr` (zones, default 202), `easyPaceSec` (default 390 = 6:30 /km), `importRoutes` (default true) and `routePrivacyM` (metres hidden at each end of a route, default 200). Only changed keys are written; anything else in `settings.json` is left alone.
+- Workouts are written into `training.json` by Claude; the app shows them and can delete them, but has no logger.
+- Meals can carry `est: true` (shown as "est.") and a `note`.
+- Settings adds optional keys: `phase` (`lean`, `hold` or `build`: what Today judges weight and waist by; default `lean`, never changes the targets), `prime` (`[{ exercise, best }]`: the best ever per exercise, for the "Back to prime" row), `stepsGoal`, `sleepGoalH`, and for Activity `maxHr` (zones, default 202), `easyPaceSec` (default 390 = 6:30 /km), `importRoutes` (default true) and `routePrivacyM` (metres hidden at each end of a route, default 200). Only changed keys are written; anything else in `settings.json` is left alone.
 
 ### Set tags
 
