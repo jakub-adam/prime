@@ -232,6 +232,8 @@
 :is([data-desktop], [data-ios]) body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-desktop] button { cursor: default; }
 :is([data-desktop], [data-ios]) :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+/* The keyboard covers the tab bar, as in any iPhone app. Otherwise the bar would sit on top of it. */
+[data-ios]:has(:is(textarea, input:not([type='checkbox'], [type='radio'], [type='file'], [type='date'], [type='time'])):focus) nav.fixed { visibility: hidden; }
 [data-desktop] :is(a, img) { -webkit-user-drag: none; }
 
 @media (prefers-reduced-motion: reduce) {

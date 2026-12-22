@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -42,19 +42,45 @@ jobs:
         with:
           name: ipa
           path: Prime.ipa
-      - name: Start the simulators
+      - run: tar -cf tests.tar out/sim/Build/Products/Release-iphonesimulator/App.app out/ui/Build/Products site later broken
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-tests
+          path: tests.tar
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { size: small, device: com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation }
+          - { size: large, device: iPhone 18 Pro Max }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SIZE: ${{ matrix.size }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@v5
+        with:
+          name: simulator-tests
+      - run: tar -xf tests.tar && npm ci
+      - name: Start the iPhone
         run: |
           # A fresh Mac sometimes needs a while before the simulator system accepts devices
-          make() {
-            for _ in $(seq 24); do
-              rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
-              xcrun simctl create "$1" "$2" "$rt" && return; sleep 5
-            done
-            xcrun simctl list runtimes >&2; return 1
-          }
-          small=$(make small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation); large=$(make large 'iPhone 18 Pro Max')
-          echo "SMALL=$small" >> "$GITHUB_ENV"; echo "LARGE=$large" >> "$GITHUB_ENV"
-          for d in small large; do xcrun simctl boot $d; done
+          for _ in $(seq 24); do
+            rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
+            id=$(xcrun simctl create phone '${{ matrix.device }}' "$rt") && break; sleep 5
+          done
+          [ -n "$id" ] || { xcrun simctl list runtimes; exit 1; }
+          echo "ID=$id" >> "$GITHUB_ENV"; xcrun simctl boot phone
       - name: Test
         run: |
           hosts='api.github.com prime.jakubadam.com plugin.capgo.app api.capgo.app'
@@ -63,38 +89,37 @@ jobs:
           echo "127.0.0.1 $hosts" | sudo tee -a /etc/hosts >/dev/null
           touch requests.log; sudo "$(which node)" tests/ios/server.mjs key.pem cert.pem site requests.log > server.log 2>&1 &
           mkdir -p shots; app=out/sim/Build/Products/Release-iphonesimulator/App.app
-          for d in small large; do
-            xcrun simctl bootstatus $d >/dev/null; xcrun simctl keychain $d add-root-cert cert.pem; xcrun simctl install $d $app
-            xcrun simctl status_bar $d override --time 9:41 --batteryState charged --batteryLevel 100
-          done
-          t() { # t <simulator> <test> <name for its screenshots>
-            local id=$LARGE start=$SECONDS; [ "$1" = small ] && id=$SMALL
-            env TEST_RUNNER_OUT="$PWD/shots/$1-$3" TEST_RUNNER_NEW_WEB=0ddba11 xcodebuild test-without-building -xctestrun "$(ls "$PWD"/out/ui/Build/Products/*.xctestrun)" \
-              -destination "id=$id" -only-testing:UITests/UITests/$2 > "log-$1-$2-$3.txt" 2>&1 && echo "ok    $1 $2 $3 $((SECONDS-start)) s" && return
-            echo "FAIL  $1 $2 $3 $((SECONDS-start)) s"; grep -E "error:|failed|Failing" "log-$1-$2-$3.txt" | head -12; touch failed
+          xcrun simctl bootstatus phone >/dev/null; xcrun simctl keychain phone add-root-cert cert.pem; xcrun simctl install phone $app
+          xcrun simctl status_bar phone override --time 9:41 --batteryState charged --batteryLevel 100
+          t() { # t <test> <name for its screenshots>
+            local start=$SECONDS log="log-$SIZE-$1-$2.txt"
+            env TEST_RUNNER_OUT="$PWD/shots/$SIZE-$2" TEST_RUNNER_NEW_WEB=0ddba11 xcodebuild test-without-building -xctestrun "$(ls "$PWD"/out/ui/Build/Products/*.xctestrun)" \
+              -destination "id=$ID" -only-testing:UITests/UITests/$1 > "$log" 2>&1 && echo "ok    $SIZE $1 $2 $((SECONDS-start)) s" && return
+            echo "FAIL  $SIZE $1 $2 $((SECONDS-start)) s"; grep -E "error:|failed|Failing" "$log" | head -12; touch failed
           }
-          both() { t small "$@" & a=$!; t large "$@" & wait $a $!; }
-          both testTabs light
-          for d in small large; do xcrun simctl ui $d appearance dark; done
-          both testTabs dark
-          both testForms dark
-          for d in small large; do xcrun simctl ui $d appearance light; xcrun simctl ui $d content_size accessibility-large; done
-          both testTabs bigtext
-          xcrun simctl ui large content_size large
-          t large testConnect connect
-          xcrun simctl install large $app # installed over itself, like the weekly refresh
-          t large testKept kept
-          cp later/* site/
-          t large testWebUpdate update
-          cp broken/* site/
-          t large testBrokenWeb broken
+          t testTabs light
+          xcrun simctl ui phone appearance dark
+          t testTabs dark
+          t testForms dark
+          xcrun simctl ui phone appearance light; xcrun simctl ui phone content_size accessibility-large
+          t testTabs bigtext
+          if [ $SIZE = large ]; then
+            xcrun simctl ui phone content_size large
+            t testConnect connect
+            xcrun simctl install phone $app # installed over itself, like the weekly refresh
+            t testKept kept
+            cp later/* site/
+            t testWebUpdate update
+            cp broken/* site/
+            t testBrokenWeb broken
+          fi
           echo '--- server'; cat server.log; sort requests.log | uniq -c | sort -rn | head -30
           if grep capgo requests.log; then echo 'The updater called home'; touch failed; fi
           test ! -e failed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iphone-screenshots
+          name: iphone-screenshots-${{ matrix.size }}
           path: |
             shots
             log-*.txt

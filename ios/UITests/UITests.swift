@@ -38,7 +38,8 @@ final class UITests: XCTestCase {
     }
 
     func bringUp(_ element: XCUIElement, down: Bool = true) {
-        for _ in 0..<14 where !element.isHittable { if down { app.swipeUp() } else { app.swipeDown() } }
+        let area = app.frame.insetBy(dx: 0, dy: 130)
+        for _ in 0..<14 where !area.contains(CGPoint(x: area.midX, y: element.frame.midY)) { if down { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) } }
     }
 
     func server(_ state: String) {
@@ -51,7 +52,9 @@ final class UITests: XCTestCase {
 
     func type(_ value: String, into field: XCUIElement) {
         bringUp(field)
-        press(field)
+        // At the end of the text, so that deleting reaches all of it
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        sleep(1)
         let old = field.value as? String ?? ""
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
     }
@@ -98,9 +101,11 @@ final class UITests: XCTestCase {
         XCTAssert(share.waitForExistence(timeout: 10))
         bringUp(share)
         press(share)
-        sleep(3)
+        let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN {'ActivityListView', 'UIActivityContentView'}")).firstMatch
+        let opened = sheet.waitForExistence(timeout: 30)
+        sleep(2)
         try shot("share")
-        XCTAssert(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists, "No share sheet")
+        XCTAssert(opened, "No share sheet")
     }
 
     func testConnect() throws {
@@ -110,7 +115,8 @@ final class UITests: XCTestCase {
         type("test-owner", into: app.webViews.textFields["GitHub user"])
         type("test-data", into: app.webViews.textFields["Data repo"])
         type("test-token\n", into: app.webViews.secureTextFields.firstMatch)
-        XCTAssert(text("Token saved on this device").waitForExistence(timeout: 15), "Not connected")
+        sleep(5)
+        XCTAssert(text("Token saved on this device").exists && app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'test-owner' AND label ENDSWITH 'test-data'")).firstMatch.exists, "Not connected")
         try shot("connected")
         server("offline")
         let build = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == 'Build'")).firstMatch
