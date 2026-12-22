@@ -214,6 +214,12 @@
 [data-theme="dark"] .route-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.35); }
 .km-marker { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: var(--surface); color: var(--ink); border: 2px solid var(--ink); font: 700 10px/1 var(--font-sans); font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
 
+/* The Windows app behaves like a program: no text cursor or selection outside fields, nothing drags away. */
+[data-desktop] body { cursor: default; user-select: none; }
+[data-desktop] button { cursor: default; }
+[data-desktop] :is(input, textarea) { user-select: text; }
+[data-desktop] :is(a, img) { -webkit-user-drag: none; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   /* a 0.01 ms transition still makes graph shapes trail their labels by a frame */

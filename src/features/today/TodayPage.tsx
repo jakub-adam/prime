@@ -1,6 +1,6 @@
 import { ChevronRight, Plus, Scale, UtensilsCrossed } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useData, useGoals, useHealthDays, useToday } from '@/app/store';
 import { dayTotals, weightSeries } from '@/core/calc';
@@ -22,6 +22,16 @@ import { cn, fmt } from '@/lib/utils';
 const RANGES: [RangeKey, string][] = [['4w', '4 weeks'], ['3m', '3 months'], ['all', 'All']];
 const TONE: Record<Verdict, 'good' | 'neutral' | 'warn'> = { on: 'good', steady: 'neutral', off: 'warn' };
 const hours = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+
+/** The Windows app is a dashboard: in a wide window the graphs take the height there is, so all three show at once.
+    Returns graph heights for a design of `base` px plus `rest` px of text around them. */
+const onResize = (fn: () => void) => { window.addEventListener('resize', fn); return () => window.removeEventListener('resize', fn); };
+function useFit(base: number, rest: number) {
+  const height = useSyncExternalStore(onResize, () => window.innerHeight, () => 0);
+  const wide = useIsDesktop();
+  const k = __DESKTOP__ && wide ? Math.min(2, Math.max(0.6, (height - rest) / base)) : 1;
+  return (h: number) => Math.round(h * k);
+}
 
 /* ---------- today ---------- */
 function Strip() {
@@ -88,6 +98,7 @@ function WeightGraph({ view, className }: { view: RangeKey; className?: string }
   const { phase } = useGoals();
   const nav = useNavigate();
   const desktop = useIsDesktop();
+  const fit = useFit(390, 610);
   const w = useMemo(() => weightWaist(data, today, view, phase), [data, today, view, phase]);
   const last = (a: (number | null)[], i: number) => a.slice(0, i + 1).findLast(v => v != null) ?? null;
   return (
@@ -95,13 +106,13 @@ function WeightGraph({ view, className }: { view: RangeKey; className?: string }
       aside={w.verdict ? <div className="-mt-1 mb-4"><Badge tone={TONE[w.verdict]}>{PHASE_LABEL[phase]}: {VERDICT_LABEL[w.verdict].toLowerCase()}</Badge></div> : null}>
       <PlotStack days={w.days} onOpen={() => nav('/health/weight')} rules={w.waist.flatMap((v, i) => (v == null ? [] : [i]))}
         panels={[
-          { id: 'weight', title: 'Weight', hint: '7-day average, dots are weigh-ins', height: desktop ? 280 : 190, minSpan: 2, big: true,
+          { id: 'weight', title: 'Weight', hint: '7-day average, dots are weigh-ins', height: fit(desktop ? 280 : 190), minSpan: 2, big: true,
             marks: [{ kind: 'dots', values: w.kg, color: 'lane' }, { kind: 'line', values: w.trend, color: 'lane' }],
             read: i => {
               const v = i == null ? w.trend[w.trend.length - 1] : w.trend[i], kg = i == null ? null : w.kg[i];
               return { value: v == null ? '–' : fmt(v, 1), unit: 'kg', note: i == null ? 'now' : `${fmtDay(w.days[i]!)}${kg == null ? '' : `, weighed ${fmt(kg, 1)}`}` };
             } },
-          { id: 'waist', title: 'Waist', height: desktop ? 110 : 84, minSpan: 2,
+          { id: 'waist', title: 'Waist', height: fit(desktop ? 110 : 84), minSpan: 2,
             marks: [{ kind: 'points', values: w.waist, color: 'body', before: w.waistBefore }],
             read: i => {
               const v = i == null ? w.lastWaist?.cm : last(w.waist, i);
@@ -118,6 +129,7 @@ function FoodGraph({ view, className }: { view: RangeKey; className?: string }) 
   const g = useGoals();
   const [open, setOpen] = useState<string | null>(null);
   const f = useMemo(() => foodWeeks(data.food.meals, rangeDays(data, today, view), today, g), [data, today, view, g]);
+  const fit = useFit(336, 645);
   const week = f.weeks.find(w => w.start === open);
   const read = (k: 'kcal' | 'protein', unit: string) => (i: number | null) => {
     const w = i == null ? week : f.weeks[i];
@@ -133,8 +145,8 @@ function FoodGraph({ view, className }: { view: RangeKey; className?: string }) 
           label: i => { const w = f.weeks[i]!; return `Week of ${fmtShort(w.start)}: ${w.n ? `${fmt(w.kcal)} kcal and ${fmt(w.protein)} g protein a day` : 'nothing logged'}. Show its days`; },
         }}
         panels={[
-          { id: 'kcal', title: 'Calories, by week', height: 88, goal: g.kcal, marks: [{ kind: 'bars', values: f.weeks.map(w => w.kcal), color: 'track' }], read: read('kcal', 'kcal') },
-          { id: 'protein', title: 'Protein', height: 64, goal: g.protein, marks: [{ kind: 'bars', values: f.weeks.map(w => w.protein), color: 'lane' }], read: read('protein', 'g') },
+          { id: 'kcal', title: 'Calories, by week', height: fit(88), goal: g.kcal, marks: [{ kind: 'bars', values: f.weeks.map(w => w.kcal), color: 'track' }], read: read('kcal', 'kcal') },
+          { id: 'protein', title: 'Protein', height: fit(64), goal: g.protein, marks: [{ kind: 'bars', values: f.weeks.map(w => w.protein), color: 'lane' }], read: read('protein', 'g') },
         ]} />
       {week ? <WeekDays start={week.start} /> : null}
     </Graph>
@@ -170,6 +182,7 @@ function RecoveryGraph({ view, className }: { view: RangeKey; className?: string
   const g = useGoals();
   const nav = useNavigate();
   const r = useMemo(() => recovery(days, rangeDays(data, today, view), g.sleepGoalH), [data, days, today, view, g.sleepGoalH]);
+  const fit = useFit(336, 645);
   const latest = (a: (number | null)[]) => a.findLast(v => v != null) ?? null;
   const read = (a: (number | null)[], show: (v: number) => string, unit: string, note: string) => (at: number | null) => {
     const i = at ?? (r.weekly ? a.findLastIndex(v => v != null) : -1);
@@ -181,9 +194,9 @@ function RecoveryGraph({ view, className }: { view: RangeKey; className?: string
     <Graph to="/health/sleep" id="recovery-h" sentence={r.sentence} className={className}>
       <PlotStack days={r.days} onOpen={() => nav('/health/sleep')}
         panels={[
-          { id: 'sleep', title: r.weekly ? 'Sleep, weekly average' : 'Sleep, by night', height: 88, goal: g.sleepGoalH, marks: [{ kind: 'bars', values: r.sleep, color: 'sleep' }], read: read(r.sleep, hours, 'h', when(r.last[0]!, 'last night')) },
-          { id: 'rhr', title: 'Resting heart rate', hint: '7-day avg', height: 48, minSpan: 6, marks: [{ kind: 'line', values: r.restingHr, color: 'heart' }], read: read(r.restingHr, v => fmt(v), 'bpm', when(r.last[1]!)) },
-          { id: 'hrv', title: 'HRV', hint: '7-day avg', height: 48, minSpan: 10, marks: [{ kind: 'line', values: r.hrv, color: 'respiratory' }], read: read(r.hrv, v => fmt(v), 'ms', when(r.last[2]!)) },
+          { id: 'sleep', title: r.weekly ? 'Sleep, weekly average' : 'Sleep, by night', height: fit(88), goal: g.sleepGoalH, marks: [{ kind: 'bars', values: r.sleep, color: 'sleep' }], read: read(r.sleep, hours, 'h', when(r.last[0]!, 'last night')) },
+          { id: 'rhr', title: 'Resting heart rate', hint: '7-day avg', height: fit(48), minSpan: 6, marks: [{ kind: 'line', values: r.restingHr, color: 'heart' }], read: read(r.restingHr, v => fmt(v), 'bpm', when(r.last[1]!)) },
+          { id: 'hrv', title: 'HRV', hint: '7-day avg', height: fit(48), minSpan: 10, marks: [{ kind: 'line', values: r.hrv, color: 'respiratory' }], read: read(r.hrv, v => fmt(v), 'ms', when(r.last[2]!)) },
         ]} />
     </Graph>
   );

@@ -7,8 +7,9 @@ import { doubledKeys, mergeLive, partialDays, savedAt, settledDays } from '@/cor
 import { sampleData, sampleDetails, sampleLive } from '@/core/sample';
 import { KEYS, browserKV, readJSON, writeJSON } from '@/core/storage';
 import { SyncEngine } from '@/core/sync';
+import { desktopKV, setWindowTheme } from './desktop';
 
-const kv = browserKV();
+const kv = __DESKTOP__ ? desktopKV : browserKV();
 
 export const engine = new SyncEngine({
   kv,
@@ -104,6 +105,7 @@ export function applyTheme() {
   const dark = theme === 'dark' || (theme === 'system' && !!darkQuery?.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#09090b' : '#fafafa');
+  if (__DESKTOP__) setWindowTheme(theme);
 }
 darkQuery?.addEventListener('change', () => { if (theme === 'system') applyTheme(); themeListeners.forEach(fn => fn()); });
 export const themes = {

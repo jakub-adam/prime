@@ -187,7 +187,7 @@ export function Shell() {
             id="main"
             ref={main}
             tabIndex={-1}
-            className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-[calc(82px+env(safe-area-inset-bottom))] outline-none sm:px-6 md:pt-7 md:pb-10 lg:px-8"
+            className={cn(__DESKTOP__ && section === '/today' ? 'max-w-[1720px]' : 'max-w-[1280px]', 'mx-auto w-full flex-1 px-4 pt-4 pb-[calc(82px+env(safe-area-inset-bottom))] outline-none sm:px-6 md:pt-7 md:pb-10 lg:px-8', __DESKTOP__ && section === '/today' && 'lg:pt-5 lg:pb-5')}
           >
             {snap.mode === 'sample' && section !== '/settings' ? <DemoBanner /> : null}
             {snap.loading ? <PageSkeleton /> : (

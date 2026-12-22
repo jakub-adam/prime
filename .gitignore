@@ -6,3 +6,6 @@ playwright-report
 tests/screenshots/out
 *.local
 .DS_Store
+dist-desktop
+src-tauri/target
+src-tauri/gen

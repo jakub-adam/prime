@@ -3,8 +3,10 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
+import { toast } from 'sonner';
 import { applyTheme, engine, followLive } from './app/store';
 import { router } from './app/router';
+import { loadDesktop, startDesktop } from './app/desktop';
 import { registerSW } from 'virtual:pwa-register';
 
 /* v1 links and the home-screen start_url use '#today'; the router uses '#/today'. */
@@ -17,16 +19,19 @@ window.addEventListener('hashchange', upgradeLegacyHash);
 
 applyTheme();
 window.addEventListener('online', () => engine.retryPending());
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  engine.onVisible();
-  followLive();
-});
-void engine.load().then(followLive);
+const refresh = () => { engine.onVisible(); followLive(); };
+if (__DESKTOP__) {
+  void loadDesktop()
+    .catch(e => toast.error(`Could not read what is saved on this PC: ${e}`, { duration: Infinity }))
+    .then(() => engine.load()).then(() => { followLive(); startDesktop(refresh); });
+} else {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  void engine.load().then(followLive);
+}
 
 /* A home-screen app resumed from the background never navigates, so the browser never re-checks sw.js.
    Check for a new version whenever the app comes back to the foreground, and hourly; autoUpdate then reloads. */
-if (import.meta.env.PROD) {
+if (import.meta.env.PROD && !__DESKTOP__) {
   registerSW({
     immediate: true,
     onRegisteredSW(_url, reg) {

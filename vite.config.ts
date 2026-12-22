@@ -11,17 +11,19 @@ function gitSha() {
   try { return execSync('git rev-parse --short HEAD').toString().trim(); } catch { return 'dev'; }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_COMMIT__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? gitSha()),
+    __DESKTOP__: mode === 'desktop',
   },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
+      disable: mode === 'desktop', // the Windows app has its files on disk
       registerType: 'autoUpdate',
       injectRegister: false,
       includeAssets: ['icon.svg', 'icon-180.png', 'CNAME'],
@@ -51,9 +53,9 @@ export default defineConfig({
       },
     }),
   ],
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  build: { outDir: mode === 'desktop' ? 'dist-desktop' : 'dist', target: 'es2022', chunkSizeWarningLimit: 900 },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));

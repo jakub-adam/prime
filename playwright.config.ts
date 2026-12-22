@@ -18,8 +18,9 @@ export default defineConfig({
   projects: [
     { name: 'smoke', testMatch: /smoke\.spec\.ts/ },
     { name: 'shots', testMatch: /shots\.spec\.ts/ },
+    ...(process.env.DESKTOP ? [{ name: 'desktop', testMatch: /desktop\.spec\.ts/ }] : []),
   ],
-  webServer: {
+  webServer: process.env.DESKTOP ? undefined : {
     command: 'npx vite build && npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,

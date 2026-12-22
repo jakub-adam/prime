@@ -1,6 +1,7 @@
 import { Download, ExternalLink, FileJson, FileSpreadsheet, FolderGit2, KeyRound, Link2Off, Loader2, Monitor, Moon, PlugZap, RefreshCw, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { getStartup, setStartHidden, setStartup } from '@/app/desktop';
 import { engine, themes, useData, useGoals, useSnapshot, useTheme, useToday } from '@/app/store';
 import { fmtDur, num, parseDur } from '@/core/calc';
 import { CSV_DATASETS } from '@/core/csv';
@@ -20,6 +21,7 @@ const SECTIONS = [
   ['connection', 'GitHub connection'],
   ['goals', 'Phase and targets'],
   ['appearance', 'Appearance'],
+  ...(__DESKTOP__ ? [['windows', 'Windows']] as const : []),
   ['activity', 'Activity'],
   ['health', 'Apple Health'],
   ['data', 'Your data'],
@@ -72,7 +74,7 @@ function ConnectionSection() {
   };
 
   return (
-    <Section id="connection" title="GitHub connection" meta="Your data lives in a private GitHub repo. The token stays in this browser."
+    <Section id="connection" title="GitHub connection" meta={`Your data lives in a private GitHub repo. The token stays in ${__DESKTOP__ ? 'Windows Credential Manager' : 'this browser'}.`}
       action={<Badge tone={status.tone}>{status.label}</Badge>}>
       {connected ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface-2 px-4 py-3 text-sm">
@@ -105,7 +107,7 @@ function ConnectionSection() {
         </ol>
       </details>
       <Confirm open={disconnecting} onOpenChange={setDisconnecting} title="Disconnect this device?"
-        description={engine.pendingCount() ? `${engine.pendingCount()} unsaved changes on this device will be lost.` : 'The token and the local copy of your data are removed from this browser. Your GitHub repo is not touched.'}
+        description={engine.pendingCount() ? `${engine.pendingCount()} unsaved changes on this device will be lost.` : 'The token and the local copy of your data are removed from this device. Your GitHub repo is not touched.'}
         confirmLabel="Disconnect" onConfirm={() => { engine.disconnect(); toast('Disconnected from this device'); }} />
     </Section>
   );
@@ -191,6 +193,29 @@ function AppearanceSection() {
           ['dark', <span key="d" className="flex items-center gap-1.5"><Moon aria-hidden className="size-4" />Dark</span>],
         ]} />
       </div>
+    </Section>
+  );
+}
+
+/** Only in the Windows app. */
+function WindowsSection() {
+  const [s, setS] = useState<[on: boolean, hidden: boolean] | null>(null);
+  const read = () => getStartup().then(setS).catch(e => toast.error(String(e)));
+  useEffect(() => { void read(); }, []);
+  const row = (label: string, hint: string, value: boolean, set: (on: boolean) => Promise<unknown>) => (
+    <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0"><div className="text-sm font-semibold">{label}</div><p className="text-[13px] text-muted">{hint}</p></div>
+      <Segmented label={label} value={value ? 'on' : 'off'} options={[['on', 'On'], ['off', 'Off']]} onChange={v => void set(v === 'on').catch(e => toast.error(String(e))).then(read)} />
+    </div>
+  );
+  return (
+    <Section id="windows" title="Windows" meta="Closing the window keeps Prime in the tray, next to the clock.">
+      {s ? (
+        <div className="divide-y divide-line/70">
+          {row('Start with Windows', 'Prime opens when you sign in to this PC.', s[0], setStartup)}
+          {row('Start hidden in the tray', 'At sign-in it waits in the tray instead of opening its window.', s[1], setStartHidden)}
+        </div>
+      ) : null}
     </Section>
   );
 }
@@ -316,11 +341,11 @@ export function SettingsPage() {
           </ul>
         </nav>
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-5">
-          <div className="space-y-4 lg:space-y-5"><ConnectionSection /><GoalsSection /><AppearanceSection /></div>
+          <div className="space-y-4 lg:space-y-5"><ConnectionSection /><GoalsSection /><AppearanceSection />{__DESKTOP__ ? <WindowsSection /> : null}</div>
           <div className="space-y-4 lg:space-y-5"><ActivitySection /><HealthSection /><DataSection /><AboutSection /></div>
         </div>
       </div>
-      <p className="mt-6 flex items-center gap-1.5 text-[13px] text-muted"><Download aria-hidden className="size-3.5" /> Install: in Safari, Share → Add to Home Screen.</p>
+      {__DESKTOP__ ? null : <p className="mt-6 flex items-center gap-1.5 text-[13px] text-muted"><Download aria-hidden className="size-3.5" /> Install: in Safari, Share → Add to Home Screen.</p>}
     </div>
   );
 }

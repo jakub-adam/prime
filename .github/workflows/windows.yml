@@ -1,0 +1,75 @@
+# The Windows app. A tag like v3.0.1 (same version as package.json) builds, tests and publishes it;
+# installed copies then update themselves from that release. By hand: build and test only.
+name: Windows app
+
+on:
+  push:
+    tags: ['v*']
+    branches: [windows] # TEMP
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Check the tag
+        if: env.RELEASE == 'true'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Icons (TEMP)
+        run: |
+          npx tauri icon public/icon.svg -o src-tauri/icons
+          ls src-tauri/icons
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          if [ "$RELEASE" = true ]; then npx tauri build
+          else npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'; fi
+      - uses: actions/upload-artifact@v4 # TEMP
+        if: always()
+        with:
+          name: source
+          path: |
+            src-tauri/Cargo.lock
+            src-tauri/icons/*.png
+            src-tauri/icons/icon.ico
+      - name: Install and test
+        run: |
+          installer=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
+          powershell -NoProfile -Command "Start-Process '$installer' '/S' -Wait"
+          DESKTOP="$LOCALAPPDATA\\Prime\\prime.exe" npx playwright test --project=desktop --workers=1 --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: test-results
+      - name: Publish
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd src-tauri/target/release/bundle/nsis
+          node -e "
+            const fs = require('fs'), v = process.env.GITHUB_REF_NAME, exe = fs.readdirSync('.').find(f => f.endsWith('-setup.exe'));
+            fs.writeFileSync('latest.json', JSON.stringify({ version: v.slice(1), pub_date: new Date().toISOString(), platforms: { 'windows-x86_64': {
+              signature: fs.readFileSync(exe + '.sig', 'utf8'), url: 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/' + v + '/' + exe } } }, null, 1));"
+          gh release create "$GITHUB_REF_NAME" ./*-setup.exe latest.json --title "Prime ${GITHUB_REF_NAME#v}" --notes "Prime for Windows. Open the -setup.exe file to install it. Installed copies update themselves."
