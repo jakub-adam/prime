@@ -51,8 +51,8 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*-setup.exe*
       - name: Install and test
         run: |
+          powershell -NoProfile -File tests/e2e/desktop-setup.ps1
           powershell -NoProfile -Command "Start-Process '$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)' '/S' -Wait"
-          powershell -NoProfile -File tests/e2e/tmp-diag.ps1 # TEMP
           DESKTOP="$LOCALAPPDATA\\Prime\\prime.exe" npx playwright test --workers=1 --reporter=line desktop
       - uses: actions/upload-artifact@v4
         if: always()
@@ -99,6 +99,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          powershell -NoProfile -File tests/e2e/desktop-setup.ps1
           before=$(gh release list --json tagName -q '.[1].tagName')
           if [ -z "$before" ]; then echo "First release: nothing to update from."; exit 0; fi
           gh release download "$before" -p '*-setup.exe' -D old

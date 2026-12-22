@@ -10,14 +10,13 @@ import { fixtures } from './harness';
 
 const EXE = process.env.DESKTOP!;
 const STORE = join(process.env.LOCALAPPDATA ?? '', 'com.jakubadam.prime', 'store');
-const PORT = 9333;
+const PORT = 9333; // opened by desktop-setup.ps1
 const gh = new MockGitHub(fixtures());
 let browser: Browser | undefined;
 let offline = false;
 
 const ps = (cmd: string) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' }).trim();
-/** api.github.com never resolves, so nothing reaches the real one before the mock is in place */
-const run = (args: string[] = []) => spawn(EXE, args, { detached: true, stdio: 'ignore', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --host-resolver-rules="MAP api.github.com ~NOTFOUND"` } }).unref();
+const run = (args: string[] = []) => spawn(EXE, args, { detached: true, stdio: 'ignore' }).unref();
 const copies = () => +ps('@(Get-Process prime -ErrorAction SilentlyContinue).Count');
 /** a hidden window has no main window handle */
 const visible = () => ps('(Get-Process prime).MainWindowHandle') !== '0';
