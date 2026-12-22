@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
 import { MockGitHub } from '../mock-github';
-import { fixtures } from './harness';
+import { fixtures, waitReady } from './harness';
 
 const EXE = process.env.DESKTOP!;
 const STORE = join(process.env.LOCALAPPDATA ?? '', 'com.jakubadam.prime', 'store');
@@ -46,9 +46,9 @@ async function start(args: string[] = []): Promise<Page> {
   await page.waitForSelector('main#main h1');
   return page;
 }
-const go = (page: Page, path: string) => page.evaluate(p => { location.hash = p; }, `#${path}`);
+const go = async (page: Page, path: string) => { await page.evaluate(p => { location.hash = p; }, `#${path}`); await waitReady(page); };
 
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 test.beforeAll(kill);
 test.afterEach(kill);
 
