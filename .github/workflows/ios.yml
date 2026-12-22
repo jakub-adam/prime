@@ -23,12 +23,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Start the simulators
-        run: |
-          rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
-          echo "SMALL=$(xcrun simctl create small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$rt")" >> "$GITHUB_ENV"
-          echo "LARGE=$(xcrun simctl create large 'iPhone 18 Pro Max' "$rt")" >> "$GITHUB_ENV"
-          for d in small large; do xcrun simctl boot $d; done
       - run: npm ci
       - run: |
           npm run build:ios && npx cap sync ios
@@ -39,15 +33,21 @@ jobs:
           version=$(node -p "require('./package.json').version")
           args=(-project ios/App/App.xcodeproj -scheme App -configuration Release MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER -quiet)
           xcodebuild "${args[@]}" -derivedDataPath out/device -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
-          xcodebuild "${args[@]}" -derivedDataPath out/sim -destination "id=$LARGE" build
+          xcodebuild "${args[@]}" -derivedDataPath out/sim -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build
           mkdir Payload && cp -R out/device/Build/Products/Release-iphoneos/App.app Payload/ && zip -qry Prime.ipa Payload
           ls -la Prime.ipa; plutil -p Payload/App.app/Info.plist | grep -E 'Version|Identifier"|MinimumOS'
           which xcodegen || brew install -q xcodegen
-          cd ios/UITests && xcodegen -q && xcodebuild -project UITests.xcodeproj -scheme UITests -derivedDataPath ../../out/ui -destination "id=$LARGE" -quiet build-for-testing
+          cd ios/UITests && xcodegen -q && xcodebuild -project UITests.xcodeproj -scheme UITests -derivedDataPath ../../out/ui -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -quiet build-for-testing
       - uses: actions/upload-artifact@v4
         with:
           name: ipa
           path: Prime.ipa
+      - name: Start the simulators
+        run: |
+          rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable and (.version|startswith("27.2")))][0].identifier')
+          echo "SMALL=$(xcrun simctl create small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$rt")" >> "$GITHUB_ENV"
+          echo "LARGE=$(xcrun simctl create large 'iPhone 18 Pro Max' "$rt")" >> "$GITHUB_ENV"
+          for d in small large; do xcrun simctl boot $d; done
       - name: Test
         run: |
           hosts='api.github.com prime.jakubadam.com plugin.capgo.app api.capgo.app'
