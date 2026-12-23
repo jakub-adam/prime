@@ -104,11 +104,11 @@ export function OverloadList({ className, limit = 6 }: { className?: string; lim
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {rows.map(r => (
           <li key={r.name}>
-            <Link to={`/train/exercise/${encodeURIComponent(r.name)}`} className="flex min-h-[76px] items-center gap-3.5 rounded-card bg-surface p-3 pr-4 shadow-card transition-shadow hover:shadow-pop">
+            <Link to={`/train/exercise/${encodeURIComponent(r.name)}`} className="flex h-full min-h-[76px] items-center gap-3.5 rounded-card bg-surface p-3 pr-4 shadow-card transition-shadow hover:shadow-pop">
               <ExerciseIcon name={r.name} kind={r.kind} size={48} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{r.name}</span>
-                <span className="block truncate text-[12px] text-muted">{MUSCLE_LABEL[exerciseInfo(r.name, r.kind).muscle]} · {fmtRelative(r.last.date, today)} · next {r.next}</span>
+                <span className="block text-[15px] leading-snug font-medium">{r.name}</span>
+                <span className="block text-[12px] text-muted">{MUSCLE_LABEL[exerciseInfo(r.name, r.kind).muscle]} · {fmtRelative(r.last.date, today)} · <span className="whitespace-nowrap">next {r.next}</span></span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
                 <span className="num text-[17px] leading-none font-semibold">{fmtSet(r.kind, r.last.set)}</span>

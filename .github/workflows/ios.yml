@@ -5,8 +5,6 @@ name: iPhone app
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [ios] # TEMP
 
 permissions:
   contents: read

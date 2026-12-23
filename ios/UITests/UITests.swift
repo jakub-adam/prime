@@ -6,7 +6,7 @@ final class UITests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
 
     override func setUp() { continueAfterFailure = false }
-    override func tearDown() { if testRun?.hasSucceeded == false { try? shot("failed") } }
+    override func tearDown() { if let run = testRun, run.totalFailureCount > 0 { try? shot("failed") } }
 
     func shot(_ name: String) throws {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(env["OUT"]!)-\(name).png"))

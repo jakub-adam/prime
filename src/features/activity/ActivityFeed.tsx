@@ -25,7 +25,7 @@ function CardStat({ label, value, unit }: { label: string; value: string; unit?:
   return (
     <div className="min-w-0">
       <div className="text-[12px] text-muted">{label}</div>
-      <div className="num truncate text-[20px] leading-tight font-semibold">{value}{unit ? <span className="ml-0.5 text-[12px] font-normal text-muted">{unit}</span> : null}</div>
+      <div className="num flex flex-wrap items-baseline text-[20px] leading-tight font-semibold">{value}{unit ? <span className="ml-0.5 text-[12px] font-normal text-muted">{unit}</span> : null}</div>
     </div>
   );
 }
@@ -57,7 +57,7 @@ export function ActivityCard({ item, privacyM, today }: { item: FeedItem; privac
             {item.workout ? <><Watch aria-hidden className="size-3.5" /><span className="sr-only">Apple Watch</span></> : <span>· Logged</span>}
           </span>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 min-[440px]:grid-cols-4">
+        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           {stats.map(([l, v, u]) => <CardStat key={l} label={l} value={v} {...(u ? { unit: u } : {})} />)}
         </div>
       </div>

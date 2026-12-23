@@ -141,11 +141,11 @@ export function HealthSummary() {
               const has = c.key === 'body' ? true : categoryHasData(days, c.key);
               return (
                 <li key={c.key}>
-                  <Link to={`/health/${c.key}`} className="flex min-h-[64px] items-center gap-3 rounded-card bg-surface-2 p-3 shadow-card transition-shadow hover:shadow-pop">
+                  <Link to={`/health/${c.key}`} className="flex h-full min-h-[64px] items-center gap-3 rounded-card bg-surface-2 p-3 shadow-card transition-shadow hover:shadow-pop">
                     <CategoryIcon cat={c.key} />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{c.label}</span>
-                      <span className="block truncate text-[12px] text-muted">{has ? c.blurb : 'No data yet'}</span>
+                      <span className="block text-sm leading-snug font-medium">{c.label}</span>
+                      <span className="block text-[12px] leading-snug text-muted">{has ? c.blurb : 'No data yet'}</span>
                     </span>
                   </Link>
                 </li>
